@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+for ruby in 4.0 3.4 3.3; do
+  echo "==> Ruby $ruby: bundle check/install"
+  if ! mise exec "ruby@$ruby" -- bundle check; then
+    mise exec "ruby@$ruby" -- bundle install
+  fi
+
+  echo "==> Ruby $ruby: tests"
+  mise exec "ruby@$ruby" -- bundle exec rake test
+done
+
+echo "==> gem build smoke check"
+mise exec ruby@4.0 -- bash bin/gem-smoke

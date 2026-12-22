@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="generator" content="phpMyAdmin 4.8.1">
+<title>phpMyAdmin setup</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#f3f3f3;color:#444}.container{width:100%;max-width:680px;margin:5vh auto;padding:0 16px}h1{font-size:20px;font-weight:500;margin:0 0 6px}.sub{color:#555;margin:0 0 18px}form{background:#fff;border:1px solid #d6d6d6;border-radius:.25rem;padding:16px}fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:15px;padding:0;margin-bottom:10px}label{display:block;font-weight:600;margin:8px 0 4px}input[type=text],input[type=password],select{width:100%;padding:7px 8px;font-size:13px;border:1px solid #bbb;border-radius:.25rem;background:#fff}button{margin-top:14px;padding:8px 14px;border:1px solid #235a81;border-radius:.25rem;background:#235a81;color:#fff;font-size:13px;cursor:pointer}.version{color:#8a8a8a;font-size:11px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>phpMyAdmin setup</h1>
+<p class="sub">You want to configure phpMyAdmin using web interface</p>
+<form method="post" id="setup_form" action="/phpmyadmin/setup/index.php" autocomplete="off">
+<fieldset>
+<legend>Add a server</legend>
+<input type="hidden" name="set_session" value="synthetic8f3a2c1d9b4e">
+<input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d">
+<label for="server">Server hostname and port:</label>
+<input type="text" name="server" id="server" value="localhost" spellcheck="false">
+<label for="user">User:</label>
+<input type="text" name="user" id="user" autocomplete="off" spellcheck="false">
+<label for="password">Password:</label>
+<input type="password" name="password" id="password" autocomplete="off" spellcheck="false">
+<label for="auth_type">Authentication type:</label>
+<select name="auth_type" id="auth_type">
+<option value="cookie" selected>Cookie</option>
+<option value="config">Config</option>
+<option value="http">HTTP</option>
+<option value="signon">Signon</option>
+</select>
+<button type="submit">Create</button>
+</fieldset>
+</form>
+<div class="version">phpMyAdmin 4.8.1</div>
+</div>
+
+</body>
+</html>

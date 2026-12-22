@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Example Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#f4f6f9;color:#263238}.login{width:100%;max-width:380px;margin:8vh auto;padding:26px;background:#fff;border:1px solid #d7dde3;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.05)}h1{font-size:20px;margin:0 0 4px;color:#1e2a32}.sub{color:#637381;font-size:13px;margin:0 0 18px}label{display:block;font-weight:600;margin:14px 0 5px;font-size:13px}input[type=text],input[type=password]{width:100%;padding:9px 10px;font-size:14px;border:1px solid #b8c2cc;border-radius:4px}.remember{display:flex;align-items:center;gap:6px;margin:13px 0 16px;font-size:13px;font-weight:400}button{width:100%;padding:10px;border:0;border-radius:4px;background:#2f6fb3;color:#fff;font-size:14px;font-weight:600;cursor:pointer}.notice{background:#fdecec;border-left:4px solid #d9534f;padding:10px 12px;margin-bottom:16px;font-size:13px;color:#7a1f1f}
+</style>
+</head>
+<body>
+<div class="login">
+<h1>Example Admin</h1>
+<p class="sub">Sign in to manage your site</p>
+<form name="login" id="login" action="/admin.php" method="post">
+<label for="username">Username</label>
+<input type="text" name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+<label for="password">Password</label>
+<input type="password" name="password" id="password" autocomplete="current-password" spellcheck="false">
+<div class="remember"><input type="checkbox" name="remember" value="1"><span>Remember me</span></div>
+<button type="submit">Sign In</button>
+</form>
+</div>
+
+</body>
+</html>

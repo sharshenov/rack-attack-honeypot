@@ -1,0 +1,231 @@
+require_relative "path"
+
+module Rack
+  class Attack
+    module Honeypot
+      module Responses
+        Response = Data.define(:status, :headers, :body)
+
+        EMPTY_BODY = [].freeze
+        ROBOTS_TAG = "noindex, nofollow, noarchive".freeze
+        CACHE_CONTROL = "no-store, private, max-age=0".freeze
+        HTML_TYPE = "text/html; charset=UTF-8".freeze
+        PLAIN_TYPE = "text/plain; charset=utf-8".freeze
+        XML_TYPE = "text/xml; charset=UTF-8".freeze
+        JSON_TYPE = "application/json; charset=UTF-8".freeze
+        RSD_TYPE = "application/rsd+xml; charset=UTF-8".freeze
+        HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'".freeze
+        HTML_NO_FORM_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".freeze
+        HTML_BASE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'".freeze
+
+        BODIES_DIR = File.expand_path("bodies", __dir__).freeze
+
+        module_function
+
+        def read_body(name)
+          File.read(File.join(BODIES_DIR, name), encoding: Encoding::UTF_8).freeze
+        end
+
+        def freeze_string(value)
+          string = value.to_s
+          string.frozen? ? string : string.dup.freeze
+        end
+
+        def freeze_response(status, headers, body)
+          frozen_headers = headers.each_with_object({}) do |(key, value), result|
+            result[freeze_string(key)] = freeze_string(value)
+          end.freeze
+          frozen_body = if body.is_a?(String)
+            [freeze_string(body)].freeze
+          else
+            body.map { |part| freeze_string(part) }.freeze
+          end
+
+          Response.new(status, frozen_headers, frozen_body).freeze
+        end
+
+        def base_headers(content_type: nil, content_length: nil, csp: nil, extra: {})
+          headers = {}
+          headers["content-type"] = content_type if content_type
+          headers["content-length"] = content_length unless content_length.nil?
+          headers["cache-control"] = CACHE_CONTROL
+          headers["x-content-type-options"] = "nosniff"
+          headers["x-robots-tag"] = ROBOTS_TAG
+          headers["content-security-policy"] = csp if csp
+          headers.merge(extra)
+        end
+
+        def body_response(file, content_type:, csp: nil, status: 200, extra: {})
+          body = read_body(file)
+          headers = base_headers(
+            content_type: content_type,
+            content_length: body.bytesize.to_s,
+            csp: csp,
+            extra: extra
+          )
+          freeze_response(status, headers, body)
+        end
+
+        def html_response(file, csp:, status: 200, extra: {})
+          body_response(file, content_type: HTML_TYPE, csp: csp, status: status, extra: extra)
+        end
+
+        def empty_response(status, content_type: nil, csp: nil, extra: {})
+          headers = base_headers(content_type: content_type, content_length: "0", csp: csp, extra: extra)
+          freeze_response(status, headers, EMPTY_BODY)
+        end
+
+        def text_response(status, text, content_type: PLAIN_TYPE, extra: {})
+          headers = base_headers(
+            content_type: content_type,
+            content_length: text.bytesize.to_s,
+            extra: extra
+          )
+          freeze_response(status, headers, text)
+        end
+
+
+        PHPINFO_RESPONSE = html_response("phpinfo.html", csp: HTML_NO_FORM_CSP, extra: { "x-powered-by" => "PHP/7.3.10" })
+
+        STATIC_RESPONSES = {
+          wp_login: html_response("wp_login.html", csp: HTML_CSP),
+          wp_login_error: html_response("wp_login_error.html", csp: HTML_CSP),
+          wp_login_lostpassword: html_response("wp_login_lostpassword.html", csp: HTML_CSP),
+          generic_admin: html_response("generic_admin.html", csp: HTML_CSP),
+          generic_admin_error: html_response("generic_admin_error.html", csp: HTML_CSP, status: 401),
+          xmlrpc_405: text_response(
+            405,
+            "XML-RPC server accepts POST requests only.",
+            content_type: PLAIN_TYPE,
+            extra: { "allow" => "POST" }
+          ),
+          xmlrpc_rsd: body_response("xmlrpc_rsd.xml", content_type: RSD_TYPE),
+          xmlrpc_fault: body_response("xmlrpc_fault.xml", content_type: XML_TYPE),
+          phpmyadmin_login: html_response("phpmyadmin_login.html", csp: HTML_CSP),
+          phpmyadmin_login_error: html_response("phpmyadmin_login_error.html", csp: HTML_CSP),
+          phpmyadmin_setup: html_response("phpmyadmin_setup.html", csp: HTML_CSP),
+          adminer_login: html_response("adminer_login.html", csp: HTML_CSP),
+          adminer_login_error: html_response("adminer_login_error.html", csp: HTML_CSP),
+          phpinfo: PHPINFO_RESPONSE,
+          profiler_phpinfo: PHPINFO_RESPONSE,
+          wordpress_admin_ajax: text_response(
+            400,
+            "0",
+            content_type: HTML_TYPE,
+            extra: { "content-security-policy" => HTML_BASE_CSP }
+          ),
+          wordpress_admin_post_empty: empty_response(
+            200,
+            content_type: HTML_TYPE,
+            csp: HTML_BASE_CSP
+          ),
+          wordpress_admin_post_error: html_response("wordpress_admin_post_error.html", csp: HTML_NO_FORM_CSP, status: 400),
+          wordpress_admin_redirect: empty_response(
+            302,
+            content_type: HTML_TYPE,
+            csp: HTML_BASE_CSP,
+            extra: { "location" => "/wp-login.php?redirect_to=%2Fwp-admin%2F&reauth=1" }
+          ),
+          phpunit_eval: empty_response(
+            200,
+            content_type: HTML_TYPE,
+            extra: { "x-powered-by" => "PHP/7.3.10" }
+          ),
+          ignition_health: body_response(
+            "ignition_health.json",
+            content_type: JSON_TYPE,
+            extra: { "x-powered-by" => "PHP/7.3.10" }
+          ),
+          ignition_execute_solution: empty_response(
+            405,
+            content_type: HTML_TYPE,
+            extra: { "allow" => "POST", "x-powered-by" => "PHP/7.3.10" }
+          ),
+          debugbar_open: body_response(
+            "debugbar_open.json",
+            content_type: JSON_TYPE,
+            extra: { "x-powered-by" => "PHP/7.3.10" }
+          ),
+          clockwork: body_response(
+            "clockwork.json",
+            content_type: JSON_TYPE,
+            extra: { "x-powered-by" => "PHP/7.3.10" }
+          ),
+          php_cgi_landing: html_response(
+            "php_cgi_landing.html",
+            csp: HTML_NO_FORM_CSP,
+            extra: { "x-powered-by" => "PHP/7.3.10" }
+          ),
+          joomla_login: html_response("joomla_login.html", csp: HTML_CSP, extra: { "x-powered-by" => "PHP/7.3.10" }),
+          drupal_install: html_response("drupal_install.html", csp: HTML_CSP, extra: { "x-powered-by" => "PHP/7.3.10" }),
+          magento_downloader: html_response("magento_downloader.html", csp: HTML_CSP, extra: { "x-powered-by" => "PHP/7.3.10" }),
+          forbidden: text_response(403, "Forbidden\n", content_type: PLAIN_TYPE)
+        }.freeze
+
+        STUB_RESPONSE = freeze_response(204, base_headers, EMPTY_BODY).freeze
+
+        Definition = Data.define(:get, :post)
+
+        def definition(get_response, post_response = :forbidden)
+          get_selector = get_response.is_a?(Symbol) ? ->(_query) { get_response } : get_response
+          post_selector = post_response.is_a?(Symbol) ? -> { post_response } : post_response
+          Definition.new(get_selector, post_selector).freeze
+        end
+
+        DEFINITIONS = {
+          wp_login: definition(
+            ->(query) { Path.query_value(query, "action") == "lostpassword" ? :wp_login_lostpassword : :wp_login },
+            :wp_login_error
+          ),
+          xmlrpc: definition(
+            ->(query) { Path.query_has_key?(query, "rsd") ? :xmlrpc_rsd : :xmlrpc_405 },
+            :xmlrpc_fault
+          ),
+          generic_admin: definition(:generic_admin, :generic_admin_error),
+          phpmyadmin_login: definition(:phpmyadmin_login, :phpmyadmin_login_error),
+          phpmyadmin_setup: definition(:phpmyadmin_setup, :phpmyadmin_setup),
+          phpinfo: definition(:phpinfo, :phpinfo),
+          wordpress_admin_ajax: definition(:wordpress_admin_ajax),
+          wordpress_admin_post: definition(
+            ->(query) {
+              Path.query_has_nonempty_value?(query, "action") ? :wordpress_admin_post_error : :wordpress_admin_post_empty
+            }
+          ),
+          wordpress_admin_redirect: definition(:wordpress_admin_redirect),
+          phpunit_eval: definition(:phpunit_eval),
+          ignition_health: definition(:ignition_health),
+          ignition_execute_solution: definition(:ignition_execute_solution),
+          profiler_phpinfo: definition(:profiler_phpinfo, :phpinfo),
+          debugbar_open: definition(:debugbar_open),
+          clockwork: definition(:clockwork),
+          adminer_login: definition(:adminer_login, :adminer_login_error),
+          php_cgi_landing: definition(:php_cgi_landing, :phpinfo),
+          joomla_login: definition(:joomla_login),
+          drupal_install: definition(:drupal_install),
+          magento_downloader: definition(:magento_downloader)
+        }.freeze
+
+        SUPPORTED_RESPONSE_TYPES = DEFINITIONS.keys.freeze
+
+        def response_for(trap, env)
+          return nil if trap.stub?
+
+          query = Path.request_query(nil, env)
+          selector = DEFINITIONS.fetch(trap.response)
+          STATIC_RESPONSES.fetch(selector.get.call(query))
+        end
+
+        def stub_response
+          STUB_RESPONSE
+        end
+
+        def post_response(trap)
+          return nil if trap.stub?
+
+          selector = DEFINITIONS.fetch(trap.response)
+          STATIC_RESPONSES.fetch(selector.post.call)
+        end
+      end
+    end
+  end
+end

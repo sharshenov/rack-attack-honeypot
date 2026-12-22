@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Log In &lsaquo; Example &mdash; WordPress</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#f0f0f1;color:#3c434a}.login{width:100%;max-width:360px;margin:7vh auto;padding:24px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.06)}.brand{text-align:center;margin:0 0 18px;font-size:22px;font-weight:600;color:#1d2327}.brand span{display:inline-block;margin-right:6px;color:#2271b1}label{display:block;font-weight:600;margin:14px 0 5px;font-size:13px}input[type=text],input[type=password]{width:100%;padding:8px 10px;font-size:14px;border:1px solid #8c8f94;border-radius:3px}.row{display:flex;align-items:center;gap:6px;margin:12px 0 16px;font-size:13px}.submit{width:100%;padding:9px 12px;border:1px solid #2271b1;border-radius:3px;background:#2271b1;color:#fff;font-size:14px;font-weight:600;cursor:pointer}.links{margin-top:16px;font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.links a{color:#2271b1;text-decoration:none}.notice{background:#fcf0f1;border-left:4px solid #d63638;padding:10px 12px;margin-bottom:16px;font-size:13px;color:#1d2327}
+</style>
+</head>
+<body>
+<div class="login">
+<div class="brand"><span>W</span>Example</div>
+<form name="loginform" id="loginform" action="/wp-login.php" method="post">
+<label for="user_login">Username or Email Address</label>
+<input type="text" name="log" id="user_login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+<label for="user_pass">Password</label>
+<input type="password" name="pwd" id="user_pass" autocomplete="current-password" spellcheck="false">
+<div class="row"><input type="checkbox" name="rememberme" id="rememberme" value="forever"><label for="rememberme" style="margin:0;font-weight:400">Remember Me</label></div>
+<input type="hidden" name="redirect_to" value="/wp-admin/">
+<input type="hidden" name="testcookie" value="1">
+<input type="submit" name="wp-submit" id="wp-submit" class="submit" value="Log In">
+</form>
+<div class="links">
+<a href="/wp-login.php?action=lostpassword">Lost your password?</a>
+<a href="/wp-login.php?action=register">Register</a>
+</div>
+</div>
+
+</body>
+</html>

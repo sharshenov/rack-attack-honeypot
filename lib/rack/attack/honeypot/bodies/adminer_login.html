@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="generator" content="Adminer 4.7.8">
+<title>Adminer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#f7f7f7;color:#222}.login{width:100%;max-width:420px;margin:8vh auto;padding:0 16px}h1{font-size:22px;margin:0 0 14px;font-weight:600}.version{font-size:12px;color:#777;font-weight:400;margin-left:6px}fieldset{background:#fff;border:1px solid #ccc;border-radius:4px;padding:14px;margin:0}legend{font-weight:600;font-size:14px;padding:0 4px}label{display:block;font-weight:600;margin:10px 0 4px}input[type=text],input[type=password],select{width:100%;padding:7px 8px;font-size:13px;border:1px solid #bbb;border-radius:3px;background:#fff}.permanent{display:flex;align-items:center;gap:6px;margin-top:12px;font-weight:400}button{margin-top:14px;padding:8px 14px;border:1px solid #333;border-radius:3px;background:#f0f0f0;color:#222;font-size:13px;cursor:pointer}.notice{background:#fbeaea;border-left:4px solid #c33;padding:9px 11px;margin-bottom:14px;color:#6b1b1b}
+</style>
+</head>
+<body>
+<div class="login">
+<h1>Adminer<span class="version">4.7.8</span></h1>
+<form method="post" action="/adminer.php" autocomplete="off">
+<fieldset>
+<legend>Login</legend>
+<label for="driver">System:</label>
+<select name="auth[driver]" id="driver">
+<option value="server" selected>MySQL</option>
+<option value="pdo_mysql">PDO MySQL</option>
+<option value="mysqli">MySQLi</option>
+<option value="pgsql">PostgreSQL</option>
+<option value="sqlite">SQLite</option>
+</select>
+<label for="server">Server:</label>
+<input type="text" name="auth[server]" id="server" value="localhost" placeholder="localhost" spellcheck="false">
+<label for="username">Username:</label>
+<input type="text" name="auth[username]" id="username" autocomplete="username" spellcheck="false">
+<label for="password">Password:</label>
+<input type="password" name="auth[password]" id="password" autocomplete="current-password" spellcheck="false">
+<label for="database">Database:</label>
+<input type="text" name="auth[db]" id="database" spellcheck="false">
+<div class="permanent"><input type="checkbox" name="auth[permanent]" value="1"><span>Permanent login</span></div>
+<button type="submit">Login</button>
+</fieldset>
+</form>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+version="$(ruby -Ilib -e 'require "rack/attack/honeypot/version"; print Rack::Attack::Honeypot::VERSION')"
+gem_file="tmp/rack-attack-honeypot-${version}.gem"
+unpack_dir="tmp/gem-smoke-${version}"
+rm -f "$gem_file"
+rm -rf "$unpack_dir"
+gem build rack-attack-honeypot.gemspec --output "$gem_file"
+gem unpack "$gem_file" --target "$unpack_dir"
+ruby -I"$unpack_dir/rack-attack-honeypot-${version}/lib" -e \
+  'require "rack/attack/honeypot"; abort "missing version" unless defined?(Rack::Attack::Honeypot::VERSION)'
