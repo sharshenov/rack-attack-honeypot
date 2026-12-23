@@ -9,6 +9,7 @@
       <api name="Movable Type" blogID="1" preferred="false" apiLink="http://example.test/xmlrpc.php" />
       <api name="MetaWeblog" blogID="1" preferred="false" apiLink="http://example.test/xmlrpc.php" />
       <api name="Blogger" blogID="1" preferred="false" apiLink="http://example.test/xmlrpc.php" />
+      <api name="WP-API" blogID="1" preferred="false" apiLink="http://example.test/index.php?rest_route=/" />
     </apis>
   </service>
 </rsd>

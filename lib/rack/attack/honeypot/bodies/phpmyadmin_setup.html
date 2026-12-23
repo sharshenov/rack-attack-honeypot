@@ -1,42 +1,93 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8" />
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="generator" content="phpMyAdmin 4.8.1">
 <title>phpMyAdmin setup</title>
+<link href="/phpmyadmin/favicon.ico" rel="icon" type="image/x-icon" />
+<link href="/phpmyadmin/favicon.ico" rel="shortcut icon" type="image/x-icon" />
+<link href="/phpmyadmin/setup/styles.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="/phpmyadmin/js/vendor/jquery/jquery.min.js"></script>
+<script type="text/javascript" src="/phpmyadmin/js/vendor/jquery/jquery-ui.min.js">
+</script>
+<script type="text/javascript" src="/phpmyadmin/setup/ajax.js"></script>
+<script type="text/javascript" src="/phpmyadmin/js/config.js"></script>
+<script type="text/javascript" src="/phpmyadmin/setup/scripts.js"></script>
+<script type="text/javascript" src="/phpmyadmin/js/messages.php"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#f3f3f3;color:#444}.container{width:100%;max-width:680px;margin:5vh auto;padding:0 16px}h1{font-size:20px;font-weight:500;margin:0 0 6px}.sub{color:#555;margin:0 0 18px}form{background:#fff;border:1px solid #d6d6d6;border-radius:.25rem;padding:16px}fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:15px;padding:0;margin-bottom:10px}label{display:block;font-weight:600;margin:8px 0 4px}input[type=text],input[type=password],select{width:100%;padding:7px 8px;font-size:13px;border:1px solid #bbb;border-radius:.25rem;background:#fff}button{margin-top:14px;padding:8px 14px;border:1px solid #235a81;border-radius:.25rem;background:#235a81;color:#fff;font-size:13px;cursor:pointer}.version{color:#8a8a8a;font-size:11px;margin-top:8px}
-</style>
-</head>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f3f3f3;color:#444}
+#page_content{max-width:460px;margin:8vh auto;padding:0 16px}
+.container{background:#fff;border:1px solid #d6d6d6;border-radius:4px;padding:18px}
+h1{font-size:19px;font-weight:500;margin:0 0 14px}
+fieldset{border:1px solid #d6d6d6;margin:0 0 12px;padding:10px;border-radius:3px}
+legend{font-weight:600;padding:0 4px}
+.item{margin:8px 0}
+label{display:block;font-weight:600;font-size:13px;margin-bottom:3px}
+input[type=text],input[type=password],select{width:100%;padding:7px 8px;border:1px solid #bbb;border-radius:3px;font-size:13px}
+input[type=submit],button{padding:7px 14px;border:1px solid #235a81;border-radius:3px;background:#235a81;color:#fff;cursor:pointer}
+.error{background:#fbeaea;border-left:4px solid #c33;padding:8px 10px;margin:10px 0;color:#6b1b1b}
+.notice{background:#fff8e5;border-left:4px solid #d9a400;padding:8px 10px;margin:10px 0}
+#menu ul{list-style:none;padding:0;margin:0 0 12px;display:flex;gap:8px;flex-wrap:wrap}
+#menu a{color:#235a81;text-decoration:none;font-size:13px}
+#page{max-width:760px;margin:20px auto;padding:18px;background:#fff;border:1px solid #d6d6d6;border-radius:4px}
+h2{font-size:16px;margin:14px 0 8px}
+</style></head>
 <body>
-<div class="container">
-<h1>phpMyAdmin setup</h1>
-<p class="sub">You want to configure phpMyAdmin using web interface</p>
-<form method="post" id="setup_form" action="/phpmyadmin/setup/index.php" autocomplete="off">
-<fieldset>
-<legend>Add a server</legend>
-<input type="hidden" name="set_session" value="synthetic8f3a2c1d9b4e">
-<input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d">
-<label for="server">Server hostname and port:</label>
-<input type="text" name="server" id="server" value="localhost" spellcheck="false">
-<label for="user">User:</label>
-<input type="text" name="user" id="user" autocomplete="off" spellcheck="false">
-<label for="password">Password:</label>
-<input type="password" name="password" id="password" autocomplete="off" spellcheck="false">
-<label for="auth_type">Authentication type:</label>
-<select name="auth_type" id="auth_type">
-<option value="cookie" selected>Cookie</option>
-<option value="config">Config</option>
-<option value="http">HTTP</option>
-<option value="signon">Signon</option>
-</select>
-<button type="submit">Create</button>
-</fieldset>
-</form>
-<div class="version">phpMyAdmin 4.8.1</div>
-</div>
-
+<h1><span class="blue">php</span><span class="orange">MyAdmin</span>  setup</h1>
+<div id="menu">
+<ul><li><a href="index.php?lang=en" class="active">Overview</a></li><li><a href="index.php?page=form&amp;formset=Export&amp;lang=en">Export</a></li><li><a href="index.php?page=form&amp;formset=Features&amp;lang=en">Features</a></li><li><a href="index.php?page=form&amp;formset=Import&amp;lang=en">Import</a></li><li><a href="index.php?page=form&amp;formset=Main&amp;lang=en">Main panel</a></li><li><a href="index.php?page=form&amp;formset=Navi&amp;lang=en">Navigation panel</a></li><li><a href="index.php?page=form&amp;formset=Sql&amp;lang=en">SQL queries</a></li></ul></div>
+<div id="page">
+<form id="select_lang" method="post"><input type="hidden" name="lang" value="en" /><input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d" /><bdo lang="en" dir="ltr"><label for="lang">Language</label></bdo><br /><select id="lang" name="lang" class="autosubmit" lang="en" dir="ltr"><option value="ar">&#1575;&#1604;&#1593;&#1585;&#1576;&#1610;&#1577; - Arabic</option>
+<option value="hy">Հայերէն - Armenian</option>
+<option value="az">Az&#601;rbaycanca - Azerbaijani</option>
+<option value="bn">বাংলা - Bangla</option>
+<option value="be">&#1041;&#1077;&#1083;&#1072;&#1088;&#1091;&#1089;&#1082;&#1072;&#1103; - Belarusian</option>
+<option value="pt_BR">Portugu&ecirc;s - Brazilian Portuguese</option>
+<option value="bg">&#1041;&#1098;&#1083;&#1075;&#1072;&#1088;&#1089;&#1082;&#1080; - Bulgarian</option>
+<option value="ca">Catal&agrave; - Catalan</option>
+<option value="zh_CN">&#20013;&#25991; - Chinese simplified</option>
+<option value="zh_TW">&#20013;&#25991; - Chinese traditional</option>
+<option value="cs">Čeština - Czech</option>
+<option value="da">Dansk - Danish</option>
+<option value="nl">Nederlands - Dutch</option>
+<option value="en" selected="selected">English</option>
+<option value="en_GB">English (United Kingdom)</option>
+<option value="et">Eesti - Estonian</option>
+<option value="fi">Suomi - Finnish</option>
+<option value="fr">Fran&ccedil;ais - French</option>
+<option value="gl">Galego - Galician</option>
+<option value="de">Deutsch - German</option>
+<option value="el">&Epsilon;&lambda;&lambda;&eta;&nu;&iota;&kappa;&#940; - Greek</option>
+<option value="he">&#1506;&#1489;&#1512;&#1497;&#1514; - Hebrew</option>
+<option value="hu">Magyar - Hungarian</option>
+<option value="id">Bahasa Indonesia - Indonesian</option>
+<option value="ia">Interlingua</option>
+<option value="it">Italiano - Italian</option>
+<option value="ja">&#26085;&#26412;&#35486; - Japanese</option>
+<option value="ko">&#54620;&#44397;&#50612; - Korean</option>
+<option value="nb">Norsk - Norwegian</option>
+<option value="pl">Polski - Polish</option>
+<option value="pt">Portugu&ecirc;s - Portuguese</option>
+<option value="ru">&#1056;&#1091;&#1089;&#1089;&#1082;&#1080;&#1081; - Russian</option>
+<option value="sr@latin">Srpski - Serbian (latin)</option>
+<option value="si">&#3523;&#3538;&#3458;&#3524;&#3517; - Sinhala</option>
+<option value="sq">Shqip - Slbanian</option>
+<option value="sk">Sloven&#269;ina - Slovak</option>
+<option value="sl">Sloven&scaron;&#269;ina - Slovenian</option>
+<option value="es">Espa&ntilde;ol - Spanish</option>
+<option value="sv">Svenska - Swedish</option>
+<option value="tr">T&uuml;rk&ccedil;e - Turkish</option>
+<option value="uk">&#1059;&#1082;&#1088;&#1072;&#1111;&#1085;&#1089;&#1100;&#1082;&#1072; - Ukrainian</option>
+<option value="vi">Tiếng Việt - Vietnamese</option>
+</select></form><h2>Overview</h2><div class="error" id="BZipDump"><h4>Bzip2</h4><a href="?page=form&amp;formset=Features&amp;lang=en#tab_Import_export">Bzip2 compression and decompression</a> requires functions (bzopen, bzcompress) which are unavailable on this system.</div><div class="error" id="ZipDump_import"><h4>ZIP</h4><a href="?page=form&amp;formset=Features&amp;lang=en#tab_Import_export">Zip decompression</a> requires functions (zip_open) which are unavailable on this system.</div><div class="notice" id="TempDir"><h4>TempDir</h4>This value should be double checked to ensure that this directory is neither world accessible nor readable or writable by other users on your server.</div><div class="notice" id="no_https"><h4>Insecure connection</h4>You are not using a secure connection; all data (including potentially sensitive information, like passwords) is transferred unencrypted! <a href="#">If your server is also configured to accept HTTPS requests follow this link to use a secure connection.</a></div><a href="#" id="show_hidden_messages" class="hide">Show hidden messages (#MSG_COUNT)</a><fieldset class="simple"><legend>Servers</legend><form method="get" action="index.php" class="config-form disableAjax"><input type="hidden" name="tab_hash" value="" /><input type="hidden" name="check_page_refresh"  id="check_page_refresh" value="" />
+<input type="hidden" name="lang" value="en" /><input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d" />
+<input type="hidden" name="page" value="servers" /><input type="hidden" name="mode" value="add" /><input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d" /><div class="form"><table width="100%"><tr><td><i>There are no configured servers</i></td></tr></table><table width="100%"><tr><td class="lastrow left"><input type="submit" name="submit" value="New server" /></td></tr></table></div></form>
+</fieldset><fieldset class="simple"><legend>Configuration file</legend><form method="post" action="config.php" class="config-form disableAjax"><input type="hidden" name="tab_hash" value="" /><input type="hidden" name="lang" value="en" /><input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d" />
+<input type="hidden" name="token" value="a9f3c7d2e8b14650c2d7e4f1a6b8390d" /><table width="100%" cellspacing="0"><tr><th><label for="DefaultLang">Default language</label><span class="doc"><a href="../doc/html/config.html#cfg_DefaultLang" target="documentation"><img alt="Documentation" src="/phpmyadmin/themes/pmahomme/img/b_help.png" title="Documentation" /></a>
+</span></th><td><select class="all85" name="DefaultLang" id="DefaultLang"><option value="ar">&#1575;&#1604;&#1593;&#1585;&#1576;&#1610;&#1577; - Arabic</option><option value="hy">Հայերէն - Armenian</option><option value="az">Az&#601;rbaycanca - Azerbaijani</option><option value="bn">বাংলা - Bangla</option><option value="be">&#1041;&#1077;&#1083;&#1072;&#1088;&#1091;&#1089;&#1082;&#1072;&#1103; - Belarusian</option><option value="pt_BR">Portugu&ecirc;s - Brazilian Portuguese</option><option value="bg">&#1041;&#1098;&#1083;&#1075;&#1072;&#1088;&#1089;&#1082;&#1080; - Bulgarian</option><option value="ca">Catal&agrave; - Catalan</option><option value="zh_CN">&#20013;&#25991; - Chinese simplified</option><option value="zh_TW">&#20013;&#25991; - Chinese traditional</option><option value="cs">Čeština - Czech</option><option value="da">Dansk - Danish</option><option value="nl">Nederlands - Dutch</option><option value="en" selected="selected">English</option><option value="en_GB">English (United Kingdom)</option><option value="et">Eesti - Estonian</option><option value="fi">Suomi - Finnish</option><option value="fr">Fran&ccedil;ais - French</option><option value="gl">Galego - Galician</option><option value="de">Deutsch - German</option><option value="el">&Epsilon;&lambda;&lambda;&eta;&nu;&iota;&kappa;&#940; - Greek</option><option value="he">&#1506;&#1489;&#1512;&#1497;&#1514; - Hebrew</option><option value="hu">Magyar - Hungarian</option><option value="id">Bahasa Indonesia - Indonesian</option><option value="ia">Interlingua</option><option value="it">Italiano - Italian</option><option value="ja">&#26085;&#26412;&#35486; - Japanese</option><option value="ko">&#54620;&#44397;&#50612; - Korean</option><option value="nb">Norsk - Norwegian</option><option value="pl">Polski - Polish</option><option value="pt">Portugu&ecirc;s - Portuguese</option><option value="ru">&#1056;&#1091;&#1089;&#1089;&#1082;&#1080;&#1081; - Russian</option><option value="sr@latin">Srpski - Serbian (latin)</option><option value="si">&#3523;&#3538;&#3458;&#3524;&#3517; - Sinhala</option><option value="sq">Shqip - Slbanian</option><option value="sk">Sloven&#269;ina - Slovak</option><option value="sl">Sloven&scaron;&#269;ina - Slovenian</option><option value="es">Espa&ntilde;ol - Spanish</option><option value="sv">Svenska - Swedish</option><option value="tr">T&uuml;rk&ccedil;e - Turkish</option><option value="uk">&#1059;&#1082;&#1088;&#1072;&#1111;&#1085;&#1089;&#1100;&#1082;&#1072; - Ukrainian</option><option value="vi">Tiếng Việt - Vietnamese</option></select></td><td>&nbsp;</td></tr><tr><th><label for="ServerDefault">Default server</label><span class="doc"><a href="../doc/html/config.html#cfg_ServerDefault" target="documentation"><img alt="Documentation" src="/phpmyadmin/themes/pmahomme/img/b_help.png" title="Documentation" /></a>
+</span></th><td><select class="all85" name="ServerDefault" id="ServerDefault"><option value="1" selected="selected">- none -</option></select></td><td>&nbsp;</td></tr><tr><th><label for="eol">End of line</label></th><td><select class="all85" name="eol" id="eol"><option value="unix" selected="selected">UNIX / Linux (\n)</option><option value="win">Windows (\r\n)</option></select></td><td>&nbsp;</td></tr><tr><td colspan="2" class="lastrow left"><input type="submit" name="submit_display" value="Display" /><input type="submit" name="submit_download" value="Download" />&nbsp; &nbsp;<input type="submit" name="submit_clear" value="Clear" class="red" /></td></tr></table></form>
+</fieldset><div id="footer"><a href="/">phpMyAdmin homepage</a><a href="/">Donate</a><a href="?version_check=1&amp;lang=en">Check for latest version</a></div></div>
 </body>
 </html>

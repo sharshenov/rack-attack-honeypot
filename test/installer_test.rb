@@ -76,6 +76,71 @@ class InstallerTest < HoneypotTestCase
     assert_same original_responder, Rack::Attack.blocklisted_responder
   end
 
+  def test_install_registers_builtin_asset_stubs_and_serves_204
+    Rack::Attack::Honeypot.install!(responder: false)
+    config = Rack::Attack::Honeypot.configuration
+    assets = Rack::Attack::Honeypot::Config::BUILTIN_ASSET_STUBS
+
+    refute_empty assets
+    assert_equal assets.length, assets.uniq.length
+    assets.each do |path|
+      trap = config.active_trap(path)
+      assert trap, "#{path} should be an active built-in asset stub"
+      assert trap.stub?, "#{path} should use the asset stub response"
+    end
+
+    app_calls = []
+    app = lambda do |env|
+      app_calls << env["PATH_INFO"]
+      [200, { "content-type" => "text/plain" }, ["app"]]
+    end
+    stack = stack_with(app)
+
+    requests = [
+      ["/wp-admin/load-styles.php", "c=0&dir=ltr&ver=4.9.8"],
+      ["/phpmyadmin/js/vendor/jquery/jquery.min.js", "v=4.8.1"],
+      ["/adminer/assets/default.css", "file=default.css&version=4.7.8"],
+      ["/core/themes/seven/css/theme/install-page.css", "0"],
+      ["/administrator/templates/isis/css/template.css", "3e4479299b1c30324b3571b5932489e3"],
+      ["/downloader/js/prototype.js", ""],
+      ["/phpinfo/php-logo.png", ""]
+    ]
+    requests.each do |path, query|
+      url = query.empty? ? path : "#{path}?#{query}"
+      env = Rack::MockRequest.env_for(url, method: "GET", input: String.new)
+      env["REMOTE_ADDR"] = "203.0.113.80"
+      status, headers, body = stack.call(env)
+
+      assert_equal 204, status, "#{url} should be stubbed"
+      assert_empty body
+      refute headers.key?("content-type")
+      refute headers.key?("content-length")
+      assert_equal "no-store, private, max-age=0", headers["cache-control"]
+      assert_equal "noindex, nofollow, noarchive", headers["x-robots-tag"]
+      assert_equal "nosniff", headers["x-content-type-options"]
+    end
+    assert_empty app_calls
+  end
+
+  def test_install_asset_stubs_are_idempotent_and_respect_disabled_paths
+    Rack::Attack::Honeypot.configure do |config|
+      config.disable_trap_path("/wp-admin/load-styles.php")
+    end
+
+    Rack::Attack::Honeypot.install!(responder: false)
+    config = Rack::Attack::Honeypot.configuration
+    asset_stubs = config.traps.values.select(&:stub?)
+
+    assert_equal Rack::Attack::Honeypot::Config::BUILTIN_ASSET_STUBS.length - 1, asset_stubs.length
+    refute config.active_trap("/wp-admin/load-styles.php")
+    assert config.active_trap("/phpmyadmin/js/vendor/jquery/jquery.min.js")
+
+    stub_count = config.traps.length
+    Rack::Attack::Honeypot.install!(responder: false)
+    assert_equal stub_count, Rack::Attack::Honeypot.configuration.traps.length
+    refute Rack::Attack::Honeypot.configuration.active_trap("/wp-admin/load-styles.php")
+  end
+
   def test_install_with_app_waits_for_rack_attack_middleware_when_registered_later
     stack = ActionDispatch::MiddlewareStack.new
     Rack::Attack::Honeypot.install!(stack, responder: false)
@@ -100,7 +165,7 @@ class InstallerTest < HoneypotTestCase
     trap_ip = "203.0.113.71"
     trap = call_stack(stack, "POST", "/wp-login.php", trap_ip)
     assert_equal 200, trap[0]
-    assert_includes trap[2].join, "ERROR: The username or password you entered is incorrect."
+    assert_includes trap[2].join, "Invalid username."
     assert_empty app_calls
 
     blocked = call_stack(stack, "GET", "/real-page", trap_ip)
@@ -160,7 +225,7 @@ class InstallerTest < HoneypotTestCase
     stack = stack_with(app)
     trap = call_stack(stack, "POST", "/wp-login.php", "203.0.113.74")
     assert_equal 200, trap[0]
-    assert_includes trap[2].join, "ERROR: The username or password you entered is incorrect."
+    assert_includes trap[2].join, "Invalid username."
     assert_empty existing_calls
 
     scanner = call_stack(stack, "GET", "/wp-config.php", "203.0.113.75")

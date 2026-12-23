@@ -34,11 +34,23 @@ SOFTWARE.
 Reference-only upstream software
 --------------------------------
 
-No code, CSS, logos, fonts, images, or other assets from WordPress (GPLv2 or
-later; WordPress is a trademark of the WordPress Foundation), phpMyAdmin
-(GPL-2.0-or-later), or Adminer (GPL-2.0) are copied into this gem. Trap
-pages are original compact static HTML/CSS modeled on observed field names,
-status codes, and layout structure.
+No PHP, JavaScript, CSS, font, logo, image, or other asset bodies from
+WordPress (GPLv2 or later; WordPress is a trademark of the WordPress
+Foundation), phpMyAdmin (GPL-2.0-or-later), Adminer (GPL-2.0), Joomla, Drupal,
+Magento, or PHP are bundled in this gem. Trap HTML pages are static decoy markup
+modeled on observed page structure, field names, titles, version markers, and
+same-origin asset paths, with original inline fallback CSS and asset references
+that the host application may answer as 204 stubs.
+
+Reference-only test inputs
+--------------------------
+
+Fuzz probes used during development reference the Big List of Naughty Strings
+(BLNS), Copyright (c) 2015-2020 Max Woolf, licensed under the MIT License:
+
+- https://github.com/minimaxir/big-list-of-naughty-strings
+
+No BLNS corpus or probe files are redistributed with this gem.
 
 The Nikto test database was used only as a reference and is not redistributed
 with this gem.

@@ -48,7 +48,8 @@ enough to audit in one sitting.
 Keep integration to one canonical path: Rails apps call
 `Rack::Attack::Honeypot.install!` from `config/initializers/honeypot.rb` after
 configuring, and `install!` wires middleware before Rack::Attack, named rules
-for trap interactions and known scanner paths, and the responder chain. The
+for trap interactions and known scanner paths, built-in 204 asset stubs, and the
+responder chain. The
 Railtie only supplies the collision rake task. Do not add automatic install
 hooks, parallel install APIs, or duplicate canonical rule definitions in
 documentation or tests. Route collision checks stay CI/deploy only.
@@ -61,4 +62,6 @@ documentation or tests. Route collision checks stay CI/deploy only.
   predicate changes, using crafted percent-heavy paths, many-part queries,
   oversized methods/headers, and exact scanner matches. Average-case benchmarks
   alone are insufficient.
-- Temporary BLNS/fuzz probes belong in ignored tmp/; do not commit them.
+- Temporary Big List of Naughty Strings probes
+  (https://github.com/minimaxir/big-list-of-naughty-strings) or other fuzz
+  probes must never be committed.

@@ -13,6 +13,9 @@ class MiddlewareTest < HoneypotTestCase
     assert_equal "noindex, nofollow, noarchive", headers["x-robots-tag"]
     assert_includes headers["content-security-policy"], "form-action 'self'"
     assert_includes headers["content-security-policy"], "default-src 'none'"
+    assert_includes headers["content-security-policy"], "style-src 'self' 'unsafe-inline'"
+    assert_includes headers["content-security-policy"], "img-src 'self'"
+    assert_includes headers["content-security-policy"], "script-src 'self'"
 
     html = body.join
     assert_includes html, '<meta name="robots" content="noindex, nofollow, noarchive">'
@@ -25,6 +28,9 @@ class MiddlewareTest < HoneypotTestCase
     assert_includes html, 'name="testcookie"'
     assert_includes html, "Log In"
     assert_includes html, "Example"
+    assert_includes html, "/wp-admin/load-styles.php"
+    assert_includes html, "login-action-login"
+    assert_equal "PHP/7.2.12", headers["x-powered-by"]
     assert body.all?(&:frozen?)
   end
 
@@ -45,7 +51,7 @@ class MiddlewareTest < HoneypotTestCase
 
     assert_equal 200, status
     assert_equal "text/html; charset=UTF-8", headers["content-type"]
-    assert_includes html, 'action="/phpmyadmin/index.php?route=/"'
+    assert_includes html, 'action="index.php"'
     assert_includes html, 'name="pma_username"'
     assert_includes html, 'name="pma_password"'
     assert_includes html, 'name="server"'
@@ -54,8 +60,9 @@ class MiddlewareTest < HoneypotTestCase
     assert_includes html, "synthetic8f3a2c1d9b4e"
     assert_includes html, "a9f3c7d2e8b14650c2d7e4f1a6b8390d"
     assert_includes html, "phpMyAdmin 4.8.1"
+    assert_includes html, 'PMA_VERSION:"4.8.1"'
     assert_includes html, "Welcome to phpMyAdmin"
-    refute_includes html, "<script"
+    assert_includes html, "js/vendor/jquery/jquery.min.js?v=4.8.1"
   end
 
   def test_phpmyadmin_trailing_slash_and_aliases
@@ -82,10 +89,15 @@ class MiddlewareTest < HoneypotTestCase
     assert_equal 200, status
     assert_includes headers["content-type"], "text/html"
     assert_includes html, "<title>phpMyAdmin setup</title>"
-    assert_includes html, "You want to configure phpMyAdmin using web interface"
+    assert_includes html, "<h2>Overview</h2>"
+    assert_includes html, "<legend>Servers</legend>"
+    assert_includes html, "<legend>Configuration file</legend>"
+    assert_includes html, "New server"
     assert_includes html, 'name="token"'
+    assert_includes html, "a9f3c7d2e8b14650c2d7e4f1a6b8390d"
     refute_includes html, "alert(1)"
-    refute_includes html, "<script"
+    refute_includes html, "FormDisplay.php"
+    refute_includes html, "targeting switch"
     refute_includes html, "evil.example"
   end
 
@@ -105,6 +117,8 @@ class MiddlewareTest < HoneypotTestCase
     assert_includes xml, "<rsd version=\"1.0\""
     assert_includes xml, "<engineName>WordPress</engineName>"
     assert_includes xml, 'apiLink="http://example.test/xmlrpc.php"'
+    assert_includes xml, '<homePageLink>http://example.test/</homePageLink>'
+    assert_includes xml, '<api name="WP-API" blogID="1" preferred="false" apiLink="http://example.test/index.php?rest_route=/" />'
   end
 
   def test_generic_admin_get
@@ -123,7 +137,9 @@ class MiddlewareTest < HoneypotTestCase
     html = response[2].join
 
     assert_equal 200, response[0]
-    assert_includes html, "Lost your password?"
+    assert_includes html, "Lost Password"
+    assert_includes html, "Please enter your username or email address."
+    assert_includes html, "Get New Password"
     assert_includes html, 'name="user_login"'
     assert_includes html, 'action="/wp-login.php?action=lostpassword"'
     refute_includes html, "QUERY_SECRET"

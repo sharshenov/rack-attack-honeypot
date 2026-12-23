@@ -14,8 +14,8 @@ module Rack
         XML_TYPE = "text/xml; charset=UTF-8".freeze
         JSON_TYPE = "application/json; charset=UTF-8".freeze
         RSD_TYPE = "application/rsd+xml; charset=UTF-8".freeze
-        HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'".freeze
-        HTML_NO_FORM_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".freeze
+        HTML_CSP = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'".freeze
+        HTML_NO_FORM_CSP = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".freeze
         HTML_BASE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'".freeze
 
         BODIES_DIR = File.expand_path("bodies", __dir__).freeze
@@ -85,80 +85,93 @@ module Rack
         end
 
 
-        PHPINFO_RESPONSE = html_response("phpinfo.html", csp: HTML_NO_FORM_CSP, extra: { "x-powered-by" => "PHP/7.3.10" })
+        PHP73_POWERED = "PHP/7.3.33".freeze
+        WORDPRESS_POWERED = "PHP/7.2.12".freeze
+        ADMINER_POWERED = "PHP/7.4.15".freeze
+        JOOMLA_POWERED = "PHP/7.3.29".freeze
+        DRUPAL_POWERED = "PHP/7.4.26".freeze
+        MAGENTO_POWERED = "PHP/5.6.40".freeze
+
+        PHPINFO_RESPONSE = html_response("phpinfo.html", csp: HTML_NO_FORM_CSP, extra: { "x-powered-by" => PHP73_POWERED })
 
         STATIC_RESPONSES = {
-          wp_login: html_response("wp_login.html", csp: HTML_CSP),
-          wp_login_error: html_response("wp_login_error.html", csp: HTML_CSP),
-          wp_login_lostpassword: html_response("wp_login_lostpassword.html", csp: HTML_CSP),
+          wp_login: html_response("wp_login.html", csp: HTML_CSP, extra: { "x-powered-by" => WORDPRESS_POWERED }),
+          wp_login_error: html_response("wp_login_error.html", csp: HTML_CSP, extra: { "x-powered-by" => WORDPRESS_POWERED }),
+          wp_login_lostpassword: html_response("wp_login_lostpassword.html", csp: HTML_CSP, extra: { "x-powered-by" => WORDPRESS_POWERED }),
           generic_admin: html_response("generic_admin.html", csp: HTML_CSP),
           generic_admin_error: html_response("generic_admin_error.html", csp: HTML_CSP, status: 401),
           xmlrpc_405: text_response(
             405,
             "XML-RPC server accepts POST requests only.",
             content_type: PLAIN_TYPE,
-            extra: { "allow" => "POST" }
+            extra: { "allow" => "POST", "x-powered-by" => WORDPRESS_POWERED }
           ),
-          xmlrpc_rsd: body_response("xmlrpc_rsd.xml", content_type: RSD_TYPE),
-          xmlrpc_fault: body_response("xmlrpc_fault.xml", content_type: XML_TYPE),
+          xmlrpc_rsd: body_response("xmlrpc_rsd.xml", content_type: RSD_TYPE, extra: { "x-powered-by" => WORDPRESS_POWERED }),
+          xmlrpc_fault: body_response("xmlrpc_fault.xml", content_type: XML_TYPE, extra: { "x-powered-by" => WORDPRESS_POWERED }),
           phpmyadmin_login: html_response("phpmyadmin_login.html", csp: HTML_CSP),
           phpmyadmin_login_error: html_response("phpmyadmin_login_error.html", csp: HTML_CSP),
-          phpmyadmin_setup: html_response("phpmyadmin_setup.html", csp: HTML_CSP),
-          adminer_login: html_response("adminer_login.html", csp: HTML_CSP),
-          adminer_login_error: html_response("adminer_login_error.html", csp: HTML_CSP),
+          phpmyadmin_setup: html_response("phpmyadmin_setup.html", csp: HTML_CSP, extra: { "x-powered-by" => PHP73_POWERED }),
+          adminer_login: html_response("adminer_login.html", csp: HTML_CSP, extra: { "x-powered-by" => ADMINER_POWERED }),
+          adminer_login_error: html_response("adminer_login_error.html", csp: HTML_CSP, extra: { "x-powered-by" => ADMINER_POWERED }),
           phpinfo: PHPINFO_RESPONSE,
           profiler_phpinfo: PHPINFO_RESPONSE,
           wordpress_admin_ajax: text_response(
             400,
             "0",
             content_type: HTML_TYPE,
-            extra: { "content-security-policy" => HTML_BASE_CSP }
+            extra: {
+              "content-security-policy" => HTML_BASE_CSP,
+              "x-powered-by" => WORDPRESS_POWERED
+            }
           ),
           wordpress_admin_post_empty: empty_response(
             200,
             content_type: HTML_TYPE,
-            csp: HTML_BASE_CSP
+            csp: HTML_BASE_CSP,
+            extra: { "x-powered-by" => WORDPRESS_POWERED }
           ),
-          wordpress_admin_post_error: html_response("wordpress_admin_post_error.html", csp: HTML_NO_FORM_CSP, status: 400),
           wordpress_admin_redirect: empty_response(
             302,
             content_type: HTML_TYPE,
             csp: HTML_BASE_CSP,
-            extra: { "location" => "/wp-login.php?redirect_to=%2Fwp-admin%2F&reauth=1" }
+            extra: {
+              "location" => "/wp-login.php?redirect_to=%2Fwp-admin%2F&reauth=1",
+              "x-powered-by" => WORDPRESS_POWERED
+            }
           ),
           phpunit_eval: empty_response(
             200,
             content_type: HTML_TYPE,
-            extra: { "x-powered-by" => "PHP/7.3.10" }
+            extra: { "x-powered-by" => PHP73_POWERED }
           ),
           ignition_health: body_response(
             "ignition_health.json",
             content_type: JSON_TYPE,
-            extra: { "x-powered-by" => "PHP/7.3.10" }
+            extra: { "x-powered-by" => PHP73_POWERED }
           ),
           ignition_execute_solution: empty_response(
             405,
             content_type: HTML_TYPE,
-            extra: { "allow" => "POST", "x-powered-by" => "PHP/7.3.10" }
+            extra: { "allow" => "POST", "x-powered-by" => PHP73_POWERED }
           ),
           debugbar_open: body_response(
             "debugbar_open.json",
             content_type: JSON_TYPE,
-            extra: { "x-powered-by" => "PHP/7.3.10" }
+            extra: { "x-powered-by" => PHP73_POWERED }
           ),
           clockwork: body_response(
             "clockwork.json",
             content_type: JSON_TYPE,
-            extra: { "x-powered-by" => "PHP/7.3.10" }
+            extra: { "x-powered-by" => PHP73_POWERED }
           ),
           php_cgi_landing: html_response(
             "php_cgi_landing.html",
             csp: HTML_NO_FORM_CSP,
-            extra: { "x-powered-by" => "PHP/7.3.10" }
+            extra: { "x-powered-by" => PHP73_POWERED }
           ),
-          joomla_login: html_response("joomla_login.html", csp: HTML_CSP, extra: { "x-powered-by" => "PHP/7.3.10" }),
-          drupal_install: html_response("drupal_install.html", csp: HTML_CSP, extra: { "x-powered-by" => "PHP/7.3.10" }),
-          magento_downloader: html_response("magento_downloader.html", csp: HTML_CSP, extra: { "x-powered-by" => "PHP/7.3.10" }),
+          joomla_login: html_response("joomla_login.html", csp: HTML_CSP, extra: { "x-powered-by" => JOOMLA_POWERED }),
+          drupal_install: html_response("drupal_install.html", csp: HTML_CSP, extra: { "x-powered-by" => DRUPAL_POWERED }),
+          magento_downloader: html_response("magento_downloader.html", csp: HTML_CSP, extra: { "x-powered-by" => MAGENTO_POWERED }),
           forbidden: text_response(403, "Forbidden\n", content_type: PLAIN_TYPE)
         }.freeze
 
@@ -186,11 +199,7 @@ module Rack
           phpmyadmin_setup: definition(:phpmyadmin_setup, :phpmyadmin_setup),
           phpinfo: definition(:phpinfo, :phpinfo),
           wordpress_admin_ajax: definition(:wordpress_admin_ajax),
-          wordpress_admin_post: definition(
-            ->(query) {
-              Path.query_has_nonempty_value?(query, "action") ? :wordpress_admin_post_error : :wordpress_admin_post_empty
-            }
-          ),
+          wordpress_admin_post: definition(:wordpress_admin_post_empty),
           wordpress_admin_redirect: definition(:wordpress_admin_redirect),
           phpunit_eval: definition(:phpunit_eval),
           ignition_health: definition(:ignition_health),

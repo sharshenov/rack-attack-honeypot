@@ -1,25 +1,257 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow, noarchive">
-<title>Magento Downloader</title>
+    <title>Magento Installation Wizard</title>
+    <meta name="generator" content="Magento 1.9.4.5">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+
+    <link type="image/x-icon" href="/downloader/favicon.ico" rel="icon"/>
+    <link type="image/x-icon" href="/downloader/favicon.ico" rel="shortcut icon"/>
+
+    <script type="text/javascript" src="/downloader/js/prototype.js" ></script>
+
+    <link rel="stylesheet" href="/downloader/skin/install/reset.css" type="text/css" media="all"/>
+    <link rel="stylesheet" href="/downloader/skin/install/boxes.css" type="text/css" media="all"/>
+    <link rel="stylesheet" href="/downloader/skin/install/clears.css" type="text/css" media="all"/>
+
+    <!--[if IE]><link rel="stylesheet" href="/downloader/skin/install/iestyles.css" type="text/css" media="all"/><![endif]-->
+    <!--[if lt IE 7]><link rel="stylesheet" href="/downloader/skin/install/ie7minus.css" type="text/css" media="all"/><![endif]-->
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#f4f4f2;color:#333}.login{width:100%;max-width:380px;margin:8vh auto;padding:24px;background:#fff;border:1px solid #ccc;border-radius:4px}h1{font-size:20px;margin:0 0 16px}.brand{color:#d35400;font-weight:700}label{display:block;font-weight:600;margin:12px 0 5px;font-size:13px}input[type=text],input[type=password]{width:100%;padding:8px 9px;border:1px solid #bbb;border-radius:3px;font-size:14px}button{width:100%;margin-top:16px;padding:9px;border:0;border-radius:3px;background:#333;color:#fff;font-size:14px;cursor:pointer}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f4f4f2;color:#333}
+.middle-container{max-width:980px;margin:0 auto;padding:20px}
+.col-2-left-layout{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.col-left{flex:1 1 250px}
+.col-main{flex:2 1 420px;background:#fff;border:1px solid #ddd;border-radius:4px;padding:20px}
+.header h1{margin:16px 20px;font-size:20px}
+.page-head h3{font-size:18px;margin:0 0 12px;color:#3c5974}
+.fieldset-download{border:1px solid #ddd;padding:14px}
+.form-list{width:100%;border-collapse:collapse;margin-bottom:12px}
+.form-list .label{padding:7px 0;width:42%;font-weight:600;font-size:13px}
+.form-list .value input,.form-list .value select{width:100%;padding:7px 8px;border:1px solid #bbb;border-radius:3px;font-size:13px}
+.form-button{margin-top:10px;padding:8px 14px;border:0;border-radius:3px;background:#3c5974;color:#fff;cursor:pointer}
+.footer-container{max-width:980px;margin:0 auto;padding:0 20px 20px;font-size:12px;color:#666}
+.notice-msg{background:#fff8e5;padding:8px;margin-bottom:8px}
 </style>
 </head>
+
 <body>
-<div class="login">
-<h1><span class="brand">Magento</span> Downloader</h1>
-<form method="post" action="/downloader/index.php">
-<label for="username">Username</label>
-<input type="text" name="username" id="username" autocomplete="username" spellcheck="false">
-<label for="password">Password</label>
-<input type="password" name="password" id="password" autocomplete="current-password" spellcheck="false">
-<button type="submit">Log In</button>
-</form>
+<!-- [start] header -->
+    <div class="header">
+        <div class="header-top-container">
+            <div class="header-top">
+                <h1 id="logo">
+                    <a href="/downloader"><img src="/downloader/skin/install/images/logo.gif" alt="Magento"/></a>
+                </h1>
+            </div>
+        </div>
+            </div>
+<!-- [end] header -->
+
+        <!-- [start] middle -->
+           <div class="middle-container">
+        <div class="middle col-2-left-layout">
+
+
+
+            <!-- [start] left -->
+
+            <div class="col-left side-col">
+                <div style="border:1px solid #ccc; background:#f6f6f6;">
+    <h2 style="margin-bottom:0; border-bottom:1px solid #ccc; padding:4px 10px; color:#3c5974; font-size:1.4em;">Installation</h2>
+<ol style="padding:10px; border-top:1px solid #fff;">
+    <li>Welcome</li>
+    <li>Validation</li>
+    <li>Magento Connect Manager Deployment</li>
+        <li style="color:green; font-weight:bold; ">Download</li>
+    <li >License Agreement</li>
+    <li >Localization</li>
+    <li >Configuration</li>
+
+    <li >Create Admin Account</li>
+    <li >You're All Set!</li>
+</ol>
 </div>
 
-</body>
+<br/>
+<p>
+    Having trouble installing Magento?    Check out our <a href="/downloader/" id="installation_guide_link">Installation Guide</a>
+
+
+</p>
+&nbsp;
+            </div>
+            <div id="main" class="col-main">
+            <!-- [start] global messages -->
+                            <!-- [end] global messages -->
+            <!-- [start] content -->
+
+<div class="page-head">
+    <h3>Welcome to Magento's Installation Wizard!</h3>
+</div>
+
+    <p>You are now ready to continue the installation process by downloading the most up-to-date copy of the Magento software.</p>
+      <form id="install_all" method="post" action="/downloader/index.php?A=connectInstallAll" target="connect_iframe" onsubmit="return installAll()">
+        <fieldset class="fieldset-download">
+
+            <table cellspacing="0" class="form-list">
+                <tr>
+                    <td class="label">Magento Connect Channel Protocol:</td>
+                    <td class="value">
+                        <select id="protocol" name="protocol">
+                            <option value="http" >Http</option>
+                            <option value="ftp" >Ftp</option>
+                        </select>
+                    </td>
+                </tr>
+                                <tr>
+                    <td class="label">Magento Version Stability:</td>
+                    <td class="value">
+                        <select id="preferred_state" name="preferred_state">
+                            <option value="stable" >stable</option>
+                            <option value="beta" >beta</option>
+                            <option value="alpha" >alpha</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="label">Use Custom Permissions:</td>
+                    <td class="value">
+                        <select onchange="togglePanel(this)" id="use_custom_permissions_mode" name="use_custom_permissions_mode">
+                            <option value="1" >Yes</option>
+                            <option value="0" selected="selected">No</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <table cellspacing="0" cellpadding="0" class="form-list" id="use_custom_permissions_mode_panel" style="display:none;" >
+                <tr>
+                    <td class="label">Folders:</td>
+                    <td class="value">
+                        <input id="mkdir_mode" name="mkdir_mode" value="777" type="text" class="input-text"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="label">Files:</td>
+                    <td class="value">
+                        <input id="chmod_file_mode" name="chmod_file_mode" value="666" type="text" class="input-text"/>
+                    </td>
+                </tr>
+            </table>
+            <table cellspacing="0" cellpadding="0" class="form-list">
+                <tr>
+                    <td class="label">Deployment Type:</td>
+                    <td class="value">
+                        <select id="inst_protocol" onchange="togglePanel(this)" name="inst_protocol">
+                            <option value="0">Local Filesystem</option>
+                            <option value="1">FTP Connection</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <table cellspacing="0" cellpadding="0" class="form-list" id="inst_protocol_panel">
+                <tr>
+                    <td colspan="2">
+                        <div class="notice-msg">
+                            Remember: all .htaccess file will be skipped if you use FTP to upload.
+                        </div>
+                    </td>
+                </tr>
+
+                <tr>
+                    <td class="label">Host:</td>
+                    <td class="value">
+                        <input type="text" class="input-text" id="ftp_host" value="" name="ftp_host" />
+                    </td>
+                </tr>
+
+                <tr>
+                    <td class="label">User:</td>
+                    <td class="value">
+                        <input type="text" class="input-text" id="ftp_login" value="" name="ftp_login" />
+                    </td>
+                </tr>
+
+                <tr>
+                    <td class="label">Password:</td>
+                    <td class="value">
+                        <input type="password" id="ftp_password" value="" name="ftp_password" class="input-text" />
+                    </td>
+                </tr>
+
+                <tr>
+                    <td class="label">Installation Path:</td>
+                    <td class="value">
+                        <input id="ftp_path" name="ftp_path" value="" type="text" class="input-text" />
+                    </td>
+                </tr>
+            </table>
+
+            <button class="form-button" type="submit">Start the download process</button>
+        </fieldset>
+    </form>
+
+<br/>
+<a name="connect_iframe"></a>
+
+<div id="connect_iframe_container" style="display:none;">
+    <input id="connect_iframe_scroll" type="checkbox" checked="checked"/> <label for="connect_iframe_scroll">Auto-scroll console contents</label><br/>
+    <iframe id="connect_iframe" name="connect_iframe" src="/downloader/index.php?A=empty" style="width:100%; height:300px;" frameborder="no"></iframe>
+</div>
+
+<script type="text/javascript">
+function togglePanel(element) {
+    var panel = document.getElementById(element.id + '_panel');
+    if (panel) panel.style.display = element.value === '1' ? '' : 'none';
+}
+function installAll() { return true; }
+togglePanel(document.getElementById('use_custom_permissions_mode'));
+togglePanel(document.getElementById('inst_protocol'));
+</script>
+
+<a name="connect_iframe_result"></a>
+<div id="connect_iframe_success" style="display:none">
+        <ul class="msgs">
+    <li>
+        <ul class="success-msg">
+                    <li>Download completed. You can proceed with installation</li>
+                </ul>
+    </li>
+</ul>
+
+    <button class="form-button" type="button" onclick="location.href='/'"><span>Continue Magento installation</span></button>
+</div>
+
+<div id="connect_iframe_failure" style="display:none">
+        <ul class="msgs">
+    <li>
+        <ul class="error-msg">
+                    <li>There was a problem during downloading of Magento packages. Please check the output frame for errors information and refresh the page to retry again.</li>
+                </ul>
+    </li>
+</ul>
+    <button class="form-button" type="button" onclick="location.reload()"><span>Refresh</span></button>
+</div>
+
+<!-- [end] content -->
+            </div>
+        </div>
+
+            <!-- [end] center -->
+    </div>
+        <!-- [end] middle -->
+
+        <!-- [start] footer -->
+    <div class="footer-container">
+        <div class="footer">
+        <p class="legality">
+            Help Us to Keep Magento Healthy - <a href="/downloader/" id="bug_tracking_link"><strong>Report All Bugs</strong></a> (Downloader ver. 1.9.4.5)<br/>
+
+
+            Magento is a trademark of Magento, Inc. Copyright &copy; 2020 Magento Inc.</p>
+        </div>
+    </div>
+        <!-- [end] footer -->
+    </body>
 </html>

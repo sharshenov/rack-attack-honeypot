@@ -178,7 +178,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
 
     fake = call_stack(stack, "POST", "/wp-login.php", ip)
     assert_equal 200, fake[0]
-    assert_includes fake[2].join, "ERROR: The username or password you entered is incorrect."
+    assert_includes fake[2].join, "Invalid username."
     assert_empty existing_calls
     assert_empty app.calls
 

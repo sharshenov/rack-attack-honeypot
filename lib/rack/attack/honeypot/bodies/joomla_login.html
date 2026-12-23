@@ -1,28 +1,124 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-gb" dir="ltr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow, noarchive">
-<title>Joomla! Administration Login</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+	<meta charset="utf-8" />
+	<meta name="generator" content="Joomla! - Open Source Content Management" />
+	<meta name="robots" content="noindex, nofollow, noarchive">
+	<title>Example Site - Administration</title>
+	<link href="/administrator/templates/isis/favicon.ico" rel="shortcut icon" type="image/vnd.microsoft.icon" />
+	<link href="/administrator/templates/isis/css/template.css?3e4479299b1c30324b3571b5932489e3" rel="stylesheet" />
+	<style>
+
+	@media (max-width: 480px) {
+		.view-login .container {
+			margin-top: -170px;
+		}
+		.btn {
+			font-size: 13px;
+			padding: 4px 10px 4px;
+		}
+	}
+	</style>
+	<script type="application/json" class="joomla-script-options new">{"csrf.token":"8f2a1c4d7b9e0f3a5c6d7e8f9a0b1c2d","system.paths":{"root":"","base":"\/administrator"},"system.keepalive":{"interval":840000,"uri":"\/administrator\/index.php"}}</script>
+	<script src="/media/system/js/core.js?3e4479299b1c30324b3571b5932489e3"></script>
+	<!--[if lt IE 9]><script src="/media/system/js/polyfill.event.js?3e4479299b1c30324b3571b5932489e3"></script><![endif]-->
+	<script src="/media/system/js/keepalive.js?3e4479299b1c30324b3571b5932489e3"></script>
+	<script src="/media/jui/js/jquery.min.js?3e4479299b1c30324b3571b5932489e3"></script>
+	<script src="/media/jui/js/jquery-noconflict.js?3e4479299b1c30324b3571b5932489e3"></script>
+	<script src="/media/jui/js/jquery-migrate.min.js?3e4479299b1c30324b3571b5932489e3"></script>
+	<script src="/media/jui/js/bootstrap.min.js?3e4479299b1c30324b3571b5932489e3"></script>
+	<!--[if lt IE 9]><script src="/media/jui/js/html5.js?3e4479299b1c30324b3571b5932489e3"></script><![endif]-->
+	<script>
+jQuery(function($){ initTooltips(); $("body").on("subform-row-add", initTooltips); function initTooltips (event, container) { container = container || document;$(container).find(".hasTooltip").tooltip({"html": true,"container": "body"});} });
+	</script>
+
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}body{background:#eef1f5;color:#2b3640}.login{width:100%;max-width:380px;margin:8vh auto;padding:24px;background:#fff;border:1px solid #c9d0d8;border-radius:4px}h1{font-size:20px;margin:0 0 16px}.brand{color:#2f5d8a;font-weight:700}label{display:block;font-weight:600;margin:12px 0 5px;font-size:13px}input[type=text],input[type=password]{width:100%;padding:8px 9px;border:1px solid #b8c2cc;border-radius:3px;font-size:14px}button{width:100%;margin-top:16px;padding:9px;border:0;border-radius:3px;background:#2f5d8a;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#eef1f5;color:#2b3640}
+.container{width:100%;max-width:380px;margin:8vh auto;padding:0 16px}
+#element-box{padding:24px;background:#fff;border:1px solid #c9d0d8;border-radius:4px}
+#element-box img[alt="Example Site"]{max-width:180px;display:block;margin:0 0 12px}
+#element-box hr{border:0;border-top:1px solid #d9dfe5;margin:0 0 16px}
+.form-inline input[type=text],.form-inline input[type=password]{width:100%;padding:8px 9px;border:1px solid #b8c2cc;border-radius:3px;font-size:14px;margin:6px 0}
+.login-button{width:100%;padding:9px;border:0;border-radius:3px;background:#2f5d8a;color:#fff;font-size:14px;font-weight:600;cursor:pointer;margin-top:10px}
+.navbar{max-width:380px;margin:16px auto;padding:0 16px;font-size:13px}
+.navbar a{color:#2f5d8a;text-decoration:none}
+label.element-invisible{display:none}
 </style>
 </head>
-<body>
-<div class="login">
-<h1><span class="brand">Joomla!</span> Administration Login</h1>
-<form method="post" action="/administrator/index.php">
-<input type="hidden" name="option" value="com_login">
-<input type="hidden" name="task" value="login">
-<input type="hidden" name="form_token" value="joomla_synthetic_token_8f2a1c4d7b">
-<label for="username">Username</label>
-<input type="text" name="username" id="username" autocomplete="username" spellcheck="false">
-<label for="passwd">Password</label>
-<input type="password" name="passwd" id="passwd" autocomplete="current-password" spellcheck="false">
-<button type="submit">Log in</button>
+<body class="site com_login view-login layout-default task- itemid- ">
+	<!-- Container -->
+	<div class="container">
+		<div id="content">
+			<!-- Begin Content -->
+			<div id="element-box" class="login well">
+									<img src="/administrator/templates/isis/images/joomla.png" alt="Example Site" />
+								<hr />
+				<div id="system-message-container">
+	</div>
+
+				<form action="/administrator/index.php" method="post" id="form-login" class="form-inline">
+	<fieldset class="loginform">
+		<div class="control-group">
+			<div class="controls">
+				<div class="input-prepend input-append">
+					<span class="add-on">
+						<span class="icon-user hasTooltip" title="Username"></span>
+						<label for="mod-login-username" class="element-invisible">
+							Username						</label>
+					</span>
+					<input name="username" tabindex="1" id="mod-login-username" type="text" class="input-medium" placeholder="Username" size="15" autofocus="true" />
+					<a href="/index.php?option=com_users&view=remind" class="btn width-auto hasTooltip" title="Forgot your username?">
+						<span class="icon-help"></span>
+					</a>
+				</div>
+			</div>
+		</div>
+		<div class="control-group">
+			<div class="controls">
+				<div class="input-prepend input-append">
+					<span class="add-on">
+						<span class="icon-lock hasTooltip" title="Password"></span>
+						<label for="mod-login-password" class="element-invisible">
+							Password						</label>
+					</span>
+					<input name="passwd" tabindex="2" id="mod-login-password" type="password" class="input-medium" placeholder="Password" size="15"/>
+					<a href="/index.php?option=com_users&view=reset" class="btn width-auto hasTooltip" title="Forgot your password?">
+						<span class="icon-help"></span>
+					</a>
+				</div>
+			</div>
+		</div>
+						<div class="control-group">
+			<div class="controls">
+				<div class="btn-group">
+					<button tabindex="5" class="btn btn-primary btn-block btn-large login-button">
+						<span class="icon-lock icon-white"></span> Log in					</button>
+				</div>
+			</div>
+		</div>
+		<input type="hidden" name="option" value="com_login"/>
+		<input type="hidden" name="task" value="login"/>
+		<input type="hidden" name="return" value="aW5kZXgucGhw"/>
+		<input type="hidden" name="8f2a1c4d7b9e0f3a5c6d7e8f9a0b1c2d" value="1" />	</fieldset>
 </form>
-</div>
+
+			</div>
+			<noscript>
+				Warning! JavaScript must be enabled for proper operation of the Administrator Backend.			</noscript>
+			<!-- End Content -->
+		</div>
+	</div>
+	<div class="navbar navbar-fixed-bottom hidden-phone">
+		<p class="pull-right">
+			&copy; 2026 Example Site		</p>
+		<a class="login-joomla hasTooltip" href="/" target="_blank"  rel="noopener noreferrer" title="Joomla is free software released under the GNU General Public License."><span class="icon-joomla"></span></a>
+		<a href="/" target="_blank" class="pull-left">
+			<span class="icon-out-2"></span>
+			Go to site home page		</a>
+	</div>
 
 </body>
 </html>

@@ -20,6 +20,7 @@ module Rack
 
           install_middleware!(app) if app
           install_app_logger!(app) if app
+          ::Rack::Attack::Honeypot.configuration.add_builtin_asset_stubs!
           install_trap_rule(ban_findtime, ban_bantime)
           install_scanner_rule(ban_findtime, ban_bantime)
           install_responder! if responder

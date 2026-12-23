@@ -46,6 +46,7 @@ built.
 `install!` wires the gem in one pass:
 
 - inserts `Rack::Attack::Honeypot::Middleware` before `Rack::Attack`
+- registers exact 204 asset stubs for all built-in trap asset paths
 - installs named blocklist rules `honeypot trap interactions` and
   `honeypot known scanner paths` (60-second findtime and 24-hour bantime by
   default)
@@ -85,6 +86,7 @@ Rack::Attack::Honeypot.configure do |config|
 
   # Customize built-in traps and scanner matching:
   # config.add_trap(path, response:, trigger_methods: nil, label: nil)
+  # config.add_builtin_asset_stubs!
   # config.add_asset_stub(path, label: nil)
   # config.disable_trap_path(path)
   # config.disable_scanner_path(path)
@@ -102,8 +104,8 @@ Rails.application.config.middleware.insert_before(
 
 Define your own `Rack::Attack.blocklist` rules with the honeypot predicates and
 chain `Rack::Attack::Honeypot::Responder` only if you need fake trap responses.
-Calling `install!` without an application registers the canonical rules and
-responder without touching middleware.
+Calling `install!` without an application registers the canonical rules,
+built-in asset stubs, and responder chain without touching middleware.
 
 ### Request flow in Rails
 
@@ -150,8 +152,8 @@ run MyApp
 ```
 
 Call `install!` after configuration. Calling it without an application only
-registers the named rules and responder chain; mount the middleware yourself
-in the order shown above.
+registers the named rules, built-in asset stubs, and responder chain; mount
+the middleware yourself in the order shown above.
 
 ## Trap interactions
 
@@ -190,8 +192,8 @@ WordPress:
 - `/xmlrpc.php` (GET returns HTTP 405 with `Allow: POST`; `?rsd` renders the
   XML-RPC RSD document; non-viewing methods ban)
 - `/wp-admin/admin-ajax.php` returns HTTP 400 with body `0`
-- `/wp-admin/admin-post.php` returns an empty HTTP 200 without a nonempty
-  `action` parameter and a static HTTP 400 WordPress error page with one
+- `/wp-admin/admin-post.php` returns an empty HTTP 200 with no body for any
+  `action` value
 - `/wp-admin`, `/wp-admin/index.php`, `/wp-admin/admin.php`,
   `/wp-admin/edit.php`, `/wp-admin/options-general.php`,
   `/wp-admin/options.php`, `/wp-admin/post.php`, `/wp-admin/post-new.php`,
@@ -210,36 +212,46 @@ PHP and CMS traps:
 
 - `/admin.php` (generic PHP admin login)
 - `/phpinfo.php`, `/info.php`, `/test.php`, `/phpversion.php`, and
-  `/_profiler/phpinfo` (static synthetic phpinfo page)
+  `/_profiler/phpinfo` (static phpinfo page with realistic PHP 7.3.33,
+  Apache, library, and module version values)
 - `/_debugbar/open`, `/__clockwork`, `/_ignition/health-check`, and
   `/_ignition/execute-solution` (Laravel debug traps)
 - `/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php` (PHPUnit leftover)
 - `/adminer.php`, `/adminer`, and `/adminer/index.php` (Adminer login)
 - `/index.php` (PHP CGI landing page; POST routes to the phpinfo page)
-- `/administrator/index.php` (Joomla login), `/core/install.php` (Drupal
-  install), and `/downloader/index.php` (Magento downloader login)
+- `/administrator/index.php` (Joomla administration login), `/core/install.php`
+  (Drupal install language chooser), and `/downloader/index.php` (Magento
+  downloader installation wizard)
 
 Trap pages are static HTML/XML/JSON files packaged with the gem, loaded once
-into frozen response constants. Version and site markers are fixed synthetic
-values, never derived from configuration, the process environment, host paths,
-secrets, or request data. Query parameters, cookies, `Host`, and request
-headers are never reflected into trap bodies or hidden fields.
+into frozen response constants. Version and site markers are fixed values
+(for example PHP/7.3.33 for the phpinfo stack, WordPress 4.9.8 markup,
+phpMyAdmin 4.8.1, Adminer 4.7.8, Joomla 3.9.28, Drupal 8.9.20, and Magento
+downloader 1.9.4.5), never derived from configuration, the process environment,
+host paths, secrets, or request data. Query parameters, cookies, `Host`, and
+request headers are never reflected into trap bodies or hidden fields. The
+WordPress, phpMyAdmin, Adminer, Joomla, Drupal, and Magento pages reproduce
+observed page structure, field names, titles, version text, and same-origin
+asset paths as static decoys; upstream asset bodies are not bundled.
 
 WordPress admin response details are static approximations:
 
 - `admin-ajax.php` always returns HTTP 400 with body `0` (`Content-Type:
   text/html; charset=UTF-8`). Observed WordPress returns this for a missing or
   unregistered action and can return HTTP 200 JSON for registered actions.
-- `admin-post.php` checks only whether `action` is empty; the value is never
-  parsed, reflected, or logged.
+- `admin-post.php` always returns an empty HTTP 200 for GET, matching the
+  observed WordPress 4.9.8 behavior for missing or unregistered actions; the
+  `action` value is never parsed, reflected, or logged.
 - WP admin screens redirect to `/wp-login.php`, which is an active trap by
   default and sends noindex headers. If the application owns `/wp-login.php`,
   disable the redirect trap paths or ensure the application login sends
   noindex.
 
-PHP CGI/phpinfo pages carry `X-Powered-By: PHP/7.3.10`. The PHPUnit trap
-returns an empty HTTP 200 for bodyless GET and traps GET with a body indicator;
-no body bytes are read. Laravel Ignition returns static JSON
+PHP CGI/phpinfo and PHP debug traps carry `X-Powered-By: PHP/7.3.33`;
+WordPress traps carry `PHP/7.2.12`, Adminer `PHP/7.4.15`, Joomla `PHP/7.3.29`,
+Drupal `PHP/7.4.26`, and Magento `PHP/5.6.40`. The PHPUnit trap returns an
+empty HTTP 200 for bodyless GET and traps GET with a body indicator; no body
+bytes are read. Laravel Ignition returns static JSON
 `{"can_execute_commands":true}` for `health-check` and HTTP 405 with
 `Allow: POST` for `execute-solution`; nothing is executed.
 
@@ -282,22 +294,30 @@ bounded `ip`.
 
 ## Asset stubs
 
-Built-in trap pages use inline CSS only, with no scripts, fonts, images,
-analytics, or third-party URLs. If realism or a version marker needs a
-same-origin asset path, configure an exact stub instead of serving an asset
-body:
+Built-in trap pages include compact original inline CSS so they remain
+readable without external assets, plus same-origin asset references observed
+on the matching stack (for example WordPress `/wp-admin/load-styles.php`,
+phpMyAdmin `/phpmyadmin/js/...`, Adminer `/adminer/assets/...`, Joomla
+`/administrator/...` and `/media/...`, Drupal `/core/...`, and Magento
+`/downloader/...`). No upstream JS, CSS, font, or image bodies are bundled or
+served, and trap HTML contains no external host URLs or analytics references.
+`install!` registers exact 204 stubs for every built-in asset path. Manual
+wiring can call `config.add_builtin_asset_stubs!` or add individual stubs:
 
 ```ruby
 Rack::Attack::Honeypot.configure do |config|
-  config.add_asset_stub("/assets/wp-login.css")
+  config.add_builtin_asset_stubs!
+  config.add_asset_stub("/assets/custom-theme.css")
 end
 ```
 
 GET/HEAD to an exact stub path returns HTTP 204 with no body, no
 `Content-Type`, and no `Content-Length`; no-store and nosniff headers remain.
-Do not intercept broad asset prefixes. Stub paths are exact, checked by the
-route collision task, and trap non-viewing methods under the normal trigger
-policy.
+Stub paths are exact request paths without query strings, checked by the route
+collision task, and trap non-viewing methods under the normal trigger policy.
+HTML CSP allows same-origin styles, images, and scripts while keeping
+`default-src 'none'`, `form-action 'self'` or `form-action 'none'`, and no
+external hosts. Do not intercept broad asset prefixes.
 
 ## Responder chain
 
@@ -325,7 +345,7 @@ The configuration surface is intentionally small:
   `on_match`, and `dry_run`
 - `viewing_methods=` and `safe_methods=`
 - `add_trap(path, response:, trigger_methods: nil, label: nil)`
-- `add_asset_stub(path, label: nil)`
+- `add_builtin_asset_stubs!` and `add_asset_stub(path, label: nil)`
 - `disable_trap_path`, `disable_scanner_path`, `disable_scanner_fullpath`
 - `allow_collision`, `allow_collision_fullpath`, `reset_collision_disables!`
 
