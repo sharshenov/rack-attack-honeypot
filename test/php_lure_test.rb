@@ -45,7 +45,7 @@ class PhpLureTest < HoneypotTestCase
   def test_every_supported_response_type_resolves_get_and_post_responses
     responses = Rack::Attack::Honeypot::Responses
     responses::SUPPORTED_RESPONSE_TYPES.each do |name|
-      trap = Rack::Attack::Honeypot::Config::Trap.new("/trap", name, nil, nil)
+      trap = Rack::Attack::Honeypot::Config::Trap.new("/trap", name, nil)
       get = responses.response_for(trap, { "QUERY_STRING" => "" })
       post = responses.post_response(trap)
       assert_kind_of responses::Response, get, "#{name} get response"

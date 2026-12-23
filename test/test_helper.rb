@@ -47,7 +47,7 @@ class HoneypotTestCase < Minitest::Test
     Rack::Attack::Honeypot.install!(responder: false, ban_bantime: 3600)
   end
 
-  def stack_with(app, order: [:honeypot, :attack])
+  def stack_with(app, order: [:attack, :honeypot])
     middleware = { honeypot: Rack::Attack::Honeypot::Middleware, attack: Rack::Attack }
     builder = Rack::Builder.new
     order.each { |item| builder.use(middleware.fetch(item)) }

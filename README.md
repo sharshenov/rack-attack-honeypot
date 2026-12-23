@@ -47,15 +47,19 @@ Call it from a config initializer rather than `config.before_initialize` or
 registers its middleware; `after_initialize` runs after the middleware stack is
 built.
 
-`install!` wires the gem in one pass:
+`install!` wires the honeypot in one pass:
 
-- inserts `Rack::Attack::Honeypot::Middleware` before `Rack::Attack`
+- inserts `Rack::Attack::Honeypot::Middleware` after `Rack::Attack`
 - registers exact 204 asset stubs for all built-in trap asset paths
-- installs named blocklist rules `honeypot trap interactions` and
-  `honeypot known scanner paths` (60-second findtime and 24-hour bantime by
-  default)
+- installs the `honeypot trap interactions` blocklist rule, which uses
+  `Rack::Attack::Fail2Ban.filter("honeypot:#{request.ip}", maxretry: 0, ...)`
+  with 60-second findtime and 24-hour bantime by default
 - chains `Rack::Attack.blocklisted_responder` through `Responder.chain` once,
   preserving an existing responder for other blocked requests
+
+`install!` does not install a scanner blocklist rule. The scanner predicate is
+an opt-in feature for application-owned Rack::Attack rules; see "Known scanner
+paths" below.
 
 If `install!` is not called, nothing runtime-related is installed
 automatically; the application owns middleware, rule, and responder wiring.
@@ -64,19 +68,20 @@ The Railtie only supplies the collision rake task described below.
 `install!` accepts `responder:` (default `true`), `ban_findtime:` (default
 `60`), and `ban_bantime:` (default `86_400`). It validates options before
 changing middleware, rules, or responder. Calling it again on a middleware
-stack replaces the named rules and does not duplicate the middleware or
+stack replaces the trap rule and does not duplicate the middleware or
 responder chain.
 
-The middleware must run before Rack::Attack. Trap GET/HEAD pages are served
-before Rack::Attack rules, which is deliberate: a banned IP scanning a trap
-endpoint still receives the realistic trap page. Use proxy rules or an outer
-Rack::Attack block if banned IPs must not receive trap pages at all.
+The middleware runs after Rack::Attack and before Rails routing. Blocklisted
+and throttled requests never reach it, so banned IPs do not receive trap pages;
+they receive the fallback blocklisted response (403) or a fake trap POST
+response when the request was a trap interaction. Non-blocked requests reach
+the middleware, which serves bodyless GET/HEAD trap pages and asset stubs.
 
 ### Manual Rails wiring
 
 If you do not call `install!`, mount the middleware yourself and own the rule
 and responder wiring. Rack::Attack's Railtie registers `Rack::Attack`; do not
-add it again. In a config initializer, `config.middleware.insert_before`
+add it again. In a config initializer, `config.middleware.insert_after`
 records the insertion for Rails to apply when the stack is built:
 
 ```ruby
@@ -89,16 +94,16 @@ Rack::Attack::Honeypot.configure do |config|
   config.safe_methods = %w[OPTIONS]
 
   # Customize built-in traps and scanner matching:
-  # config.add_trap(path, response:, trigger_methods: nil, label: nil)
+  # config.add_trap(path, response:, trigger_methods: nil)
   # config.add_builtin_asset_stubs!
-  # config.add_asset_stub(path, label: nil)
+  # config.add_asset_stub(path)
   # config.disable_trap_path(path)
   # config.disable_scanner_path(path)
   # config.allow_collision(path)
   # config.reset_collision_disables!
 end
 
-Rails.application.config.middleware.insert_before(
+Rails.application.config.middleware.insert_after(
   Rack::Attack,
   Rack::Attack::Honeypot::Middleware
 )
@@ -106,7 +111,7 @@ Rails.application.config.middleware.insert_before(
 
 Define your own `Rack::Attack.blocklist` rules with the honeypot predicates and
 chain `Rack::Attack::Honeypot::Responder` only if you need fake trap responses.
-Calling `install!` without an application registers the canonical rules,
+Calling `install!` without an application registers the trap rule,
 built-in asset stubs, and responder chain without touching middleware.
 
 ### Request flow in Rails
@@ -114,20 +119,20 @@ built-in asset stubs, and responder chain without touching middleware.
 ```mermaid
 flowchart TD
   request["HTTP request enters Rails middleware stack"]
-  middleware["Honeypot::Middleware<br/>checks page_trap? before Rack::Attack"]
+  rack_attack["Rack::Attack middleware<br/>trap rule uses Honeypot.trap?<br/>optional app scanner rule uses known_scanner_path?"]
+  blocked{"Blocklisted or throttled?"}
+  block_response["Blocklisted or throttled responder<br/>Responder.chain serves fake POST trap responses<br/>or fallback 403"]
+  middleware["Honeypot::Middleware<br/>after Rack::Attack, before Rails app"]
   trap_page{"Bodyless GET/HEAD<br/>to an active trap path?"}
-  trap_response["Static trap response<br/>page/variant or 204 asset stub<br/>served even if IP is banned"]
-  rack_attack["Rack::Attack middleware<br/>blocklist rules call Honeypot predicates"]
-  blocked{"Trap or scanner rule matches<br/>or cached ban exists?"}
-  block_response["Blocklisted responder<br/>install! chains Responder.chain<br/>for static fake trap responses"]
+  trap_response["Static trap response<br/>page/variant or 204 asset stub"]
   app["Rails routes and controllers<br/>normal application response"]
   response["HTTP response"]
 
-  request --> middleware --> trap_page
-  trap_page -->|yes| trap_response --> response
-  trap_page -->|no| rack_attack --> blocked
+  request --> rack_attack --> blocked
   blocked -->|yes| block_response --> response
-  blocked -->|no| app --> response
+  blocked -->|no| middleware --> trap_page
+  trap_page -->|yes| trap_response --> response
+  trap_page -->|no| app --> response
 ```
 
 Route collision checks run in CI or deploy preflight, not at Rails boot or in
@@ -149,21 +154,25 @@ require "active_support/cache"
 Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
 Rack::Attack::Honeypot.install!
 
-use Rack::Attack::Honeypot::Middleware
 use Rack::Attack
+use Rack::Attack::Honeypot::Middleware
 run MyApp
 ```
 
 Call `install!` after configuration. Calling it without an application only
-registers the named rules, built-in asset stubs, and responder chain; mount
+registers the trap rule, built-in asset stubs, and responder chain; mount
 the middleware yourself in the order shown above.
 
 ## Trap interactions
 
-The middleware serves only bodyless GET/HEAD trap pages. Non-viewing methods
-and GET/HEAD requests carrying a body indicator pass through and are handled by
-the canonical trap rule (`Fail2Ban.filter` with `maxretry: 0`), so the first
-trap interaction bans the IP. `Honeypot.trap?` is true for trap paths with:
+The middleware serves only bodyless GET/HEAD trap pages and runs after
+Rack::Attack. Blocklisted or throttled requests do not reach it, so a banned IP
+requesting a trap page receives a 403 fallback response instead. Non-viewing
+methods and GET/HEAD requests carrying a body indicator are handled by the
+canonical trap rule, which wraps `Honeypot.trap?` in `Fail2Ban.filter` using
+`request.ip` with `maxretry: 0`; the first trap interaction bans the IP.
+Blocking and IP key handling stay in Rack::Attack. `Honeypot.trap?` is true for
+trap paths with:
 
 - GET/HEAD carrying a body indicator: non-zero, empty, malformed, conflicting,
   or oversized `Content-Length`, or any `Transfer-Encoding` header; no body
@@ -188,7 +197,8 @@ Custom traps and asset stubs are configured with `add_trap` and
 
 All built-in PHP-stack trap pages are active together and are checked by the
 route collision task. Trailing and duplicate slashes normalize
-(`/phpmyadmin/` matches `/phpmyadmin`); percent escapes stay literal.
+(`/phpmyadmin/` matches `/phpmyadmin`); percent escapes stay literal, and trap
+paths containing percent escapes are rejected at configuration time.
 
 WordPress:
 
@@ -260,26 +270,41 @@ bytes are read. Laravel Ignition returns static JSON
 `{"can_execute_commands":true}` for `health-check` and HTTP 405 with
 `Allow: POST` for `execute-solution`; nothing is executed.
 
-Add custom traps with `add_trap(path, response:, trigger_methods: nil,
-label: nil)` or `add_asset_stub(path, label: nil)`. Supported response types
-are listed in `Rack::Attack::Honeypot::Responses::SUPPORTED_RESPONSE_TYPES`.
+Add custom traps with `add_trap(path, response:, trigger_methods: nil)` or
+`add_asset_stub(path)`. Supported response types are listed in
+`Rack::Attack::Honeypot::Responses::SUPPORTED_RESPONSE_TYPES`.
 
 ## Known scanner paths
 
-`known_scanner_path?` is always active and matches exact paths; query strings
-are ignored. The list covers PHP backups and suffixes, dotfiles and
-environment files, VCS metadata, credential files, CI/build files, SSH keys,
-Terraform state, OS metadata, WordPress/phpMyAdmin/Adminer/PHPUnit/Laravel
-probes, WordPress REST paths such as `/wp-json/wp/v2/users`, and
-route-plausible exposure paths such as `docker-compose.yml`,
-`config/database.yml`, SQL dumps, backup archives, logs, deployment files, and
-frontend configuration files.
+`known_scanner_path?` is an opt-in predicate for application-owned
+Rack::Attack rules; `install!` does not install a scanner blocklist rule. It
+matches exact paths and ignores query strings, and skips paths that are active
+traps so scanner blocking cannot pre-empt trap pages. The list covers PHP
+backups and suffixes, dotfiles and environment files, VCS metadata, credential
+files, CI/build files, SSH keys, Terraform state, OS metadata,
+WordPress/phpMyAdmin/Adminer/PHPUnit/Laravel probes, WordPress REST paths such
+as `/wp-json/wp/v2/users`, and route-plausible exposure paths such as
+`docker-compose.yml`, `config/database.yml`, SQL dumps, backup archives, logs,
+deployment files, and frontend configuration files.
 
 Matching is exact only; there are no regex or extension families running per
 request. Path normalization changes slash shape only; percent escapes are kept
-literal, so percent-encoded variants listed in the pack match as exact paths.
-The canonical scanner rule uses `Fail2Ban.filter` with `maxretry: 0` on the
-first match and then blocks that IP inside the ban window.
+literal, and the pack lists both lowercase and uppercase percent-escape
+variants. The middleware runs after Rack::Attack, so in Rails it sees the path
+already normalized by Rack::Attack (which uppercases percent escapes and
+squeezes slashes). To enable scanner blocking, define an application-owned rule
+using your own IP and cache-store policy:
+
+```ruby
+Rack::Attack.blocklist("honeypot known scanner paths") do |request|
+  Rack::Attack::Fail2Ban.filter(
+    "honeypot-scanner:#{request.ip}",
+    maxretry: 0,
+    findtime: 60,
+    bantime: 86_400
+  ) { Rack::Attack::Honeypot.known_scanner_path?(request) }
+end
+```
 
 Every active trap, scanner path, and asset stub is checked by the route
 collision task. Targets disabled explicitly with `disable_*` are skipped and
@@ -290,7 +315,7 @@ explicitly with `allow_collision`.
 `config.logger`, `config.on_match`, or both, and return false; trap pages and
 `Honeypot.trap?` are unaffected. Use `dry_run` with `logger` to review scanner
 matches before enforcing in production. `on_match` receives one hash with
-`kind: "scanner"`, the matched sanitized path, and sanitized bounded `ip`.
+`kind: "scanner"` and the matched sanitized path.
 
 ## Asset stubs
 
@@ -327,8 +352,10 @@ blocked request. Pass `responder: false` to `install!` to leave the responder
 untouched.
 
 The chain serves static login errors, XML-RPC auth faults, phpMyAdmin errors,
-or a plain 403 fallback for active trap interactions. If no existing responder
-is given, a plain 403 `Forbidden\n` responder is used.
+or a plain 403 fallback for active trap interactions. Banned IP requests to
+trap GET/HEAD pages are not interactions, so they fall through to the fallback
+responder. If no existing responder is given, a plain 403 `Forbidden\n` responder
+is used.
 
 ```ruby
 Rack::Attack::Honeypot.install!(responder: false)
@@ -344,30 +371,32 @@ The configuration surface is intentionally small:
 - `logger` (inferred from a Rails app passed to `install!` when unset),
   `on_match`, and `dry_run`
 - `viewing_methods=` and `safe_methods=`
-- `add_trap(path, response:, trigger_methods: nil, label: nil)`
-- `add_builtin_asset_stubs!` and `add_asset_stub(path, label: nil)`
+- `add_trap(path, response:, trigger_methods: nil)`
+- `add_builtin_asset_stubs!` and `add_asset_stub(path)`
 - `disable_trap_path`, `disable_scanner_path`
 - `allow_collision`, `reset_collision_disables!`
 
-Built-in traps and scanner matching are always active; custom traps and stubs
-extend them. Disable or override individual paths when they conflict with
+Built-in traps and the scanner predicate are always available; scanner
+blocking is opt-in through application-owned Rack::Attack rules. Custom traps
+and stubs extend the built-in traps. Trap paths cannot contain percent
+escapes. Disable or override individual paths when they conflict with
 application routes.
 
 ## Logging and metrics
 
 Production block events use Rack::Attack's ActiveSupport::Notifications
 integration. Follow Rack::Attack's Logging and Instrumentation documentation and
-subscribe to `blocklist.rack_attack`; the canonical rule name is available in
-`request.env["rack.attack.matched"]` (`honeypot trap interactions` or
-`honeypot known scanner paths`).
+subscribe to `blocklist.rack_attack`; the canonical trap rule name is available
+in `request.env["rack.attack.matched"]` as `honeypot trap interactions`.
+Application-owned scanner rules choose their own name.
 
 These notifications fire for cached bans as well as fresh matches, so they
 cannot distinguish the two. Bodyless GET/HEAD trap pages are served by the
-middleware before Rack::Attack and emit no blocklist event. `config.dry_run`
+middleware after Rack::Attack and emit no blocklist event. `config.dry_run`
 with `logger` or `on_match` is dry-run debugging for `known_scanner_path?` only;
 it is not a production metrics hook. Rails installs infer `config.logger` from
 `Rails.application.config.logger`, so dry-run scanner logs go there by default.
-Bound or sanitize path and IP values before logging raw notification payloads.
+Bound or sanitize path values before logging raw notification payloads.
 
 ### Safelisting authorised scanners
 
@@ -378,18 +407,16 @@ canonical bans:
 AUTHORISED_PENTESTERS = ["203.0.113.50"].freeze
 
 Rack::Attack.safelist("authorised pentesters") do |request|
-  AUTHORISED_PENTESTERS.include?(
-    Rack::Attack::Honeypot::Path.request_ip(request)
-  )
+  AUTHORISED_PENTESTERS.include?(request.ip)
 end
 ```
 
-`safelist` bypasses bans, not the honeypot middleware: bodyless GET/HEAD
-requests to trap paths are still served static trap pages because the
-middleware runs before Rack::Attack. Disable the relevant trap paths with
-`disable_trap_path` when authorised scanners need normal application routing.
-If you write manual Rack::Attack rules, check the allowlist before calling
-`Fail2Ban.filter`; never skip `Fail2Ban.filter` for ordinary requests.
+`safelist` bypasses blocklist and throttle rules; safelisted requests still pass
+through to the honeypot middleware after Rack::Attack, so bodyless GET/HEAD
+trap requests are served static trap pages. Disable the relevant trap paths
+with `disable_trap_path` when authorised scanners need normal application
+routing. If you write manual Rack::Attack rules, check the allowlist before
+calling `Fail2Ban.filter`; never skip `Fail2Ban.filter` for ordinary requests.
 
 ## Search index suppression
 
@@ -458,19 +485,20 @@ Safety properties:
   scanning stops after 16 components.
 - Methods and Content-Length headers are bounded at 64 bytes; oversized
   methods fail closed, and configuration rejects NUL/sentinel paths,
-  non-ASCII-compatible paths, and oversized or reserved methods.
+  non-ASCII-compatible paths, percent-containing trap paths, and oversized or
+  reserved methods.
 - Scanner and trap matching use exact hash membership only; the gem adds no
   request-time regexes.
-- Dry-run logging extracts IPs from bounded encoding-safe headers without
-  raising; `on_match` receives the matched sanitized path and sanitized bounded
-  IP data.
+- Dry-run logging sanitizes and truncates the matched path; `on_match` receives
+  the matched sanitized path without IP extraction.
 - No tarpit or sleep runs in request workers.
 - `config.dry_run = true` makes `known_scanner_path?` log scanner matches (and
   call `config.on_match`) and return false; trap pages and `Honeypot.trap?` are
   unaffected.
 - Use Redis or a shared cache for Rack::Attack in production; MemoryStore is
   per process and gives inconsistent bans across workers.
-- `req.ip` trust depends on the application and proxy configuration.
+- IP extraction, ban keys, and blocking are Rack::Attack/application policy
+  (`request.ip`, `Fail2Ban`, cache store, and trusted proxy configuration).
 
 ## Development
 

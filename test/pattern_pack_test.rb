@@ -81,8 +81,8 @@ class PatternPackTest < HoneypotTestCase
     assert_includes logger.to_s, "dry-run scanner match path=/wp-config.php"
     assert_includes logger.to_s, "dry-run scanner match path=/docker-compose.yml"
     assert_equal [
-      { kind: "scanner", path: "/wp-config.php", ip: "198.51.100.9" },
-      { kind: "scanner", path: "/docker-compose.yml", ip: "198.51.100.9" }
+      { kind: "scanner", path: "/wp-config.php" },
+      { kind: "scanner", path: "/docker-compose.yml" }
     ], matches
   end
 
@@ -95,8 +95,7 @@ class PatternPackTest < HoneypotTestCase
     config.on_match = ->(match) { matches << match }
 
     path = "/wp-config.php\r\x1b[31m#{'a' * 400}"
-    request = request("GET", "/wp-config.php", env: { "REMOTE_ADDR" => "198.51.100.9" })
-    Rack::Attack::Honeypot::DryRun.log_match(request, path, logger: logger, on_match: config.on_match)
+    Rack::Attack::Honeypot::DryRun.log_match(path, logger: logger, on_match: config.on_match)
 
     message = logger.messages.first
     refute_includes message, "\r"
@@ -104,7 +103,6 @@ class PatternPackTest < HoneypotTestCase
     assert_includes message, "\\x0D"
     assert_includes message, "\\x1B"
     assert_includes message, "...[truncated]"
-    assert_includes message, "ip=198.51.100.9"
 
     callback_path = matches.first[:path]
     refute_includes callback_path, "\r"
@@ -114,35 +112,22 @@ class PatternPackTest < HoneypotTestCase
     assert_includes callback_path, "...[truncated]"
   end
 
-  def test_dry_run_logging_uses_bounded_non_throwing_ip_handling
-    path = Rack::Attack::Honeypot::Path
-    logger = StringLogger.new
-    matches = []
+  def test_known_scanner_path_skips_active_trap_paths
     Rack::Attack::Honeypot.configure do |config|
-      config.dry_run = true
-      config.logger = logger
-      config.on_match = ->(match) { matches << match }
+      config.add_trap("/.env", response: :generic_admin)
     end
 
-    env = { "REMOTE_ADDR" => "127.0.0.1", "HTTP_X_FORWARDED_FOR" => "198.51.100.9" }
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp-config.php", env: env))
-    assert_equal "198.51.100.9", matches.last[:ip]
-    assert_includes logger.to_s, "ip=198.51.100.9"
+    assert_raises(ArgumentError) do
+      Rack::Attack::Honeypot.configure do |config|
+        config.add_trap("/custom%2f.php", response: :generic_admin)
+      end
+    end
+    assert Rack::Attack::Honeypot.trap_page?(request("GET", "/.env"))
+    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/.env"))
 
-    invalid_forwarded = "1.2.3.4\xFF".dup.force_encoding(Encoding::UTF_8)
-    env = { "REMOTE_ADDR" => "127.0.0.1", "HTTP_X_FORWARDED_FOR" => invalid_forwarded }
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp-config.php", env: env))
-    assert_equal "127.0.0.1", matches.last[:ip]
-    assert_includes logger.to_s, "ip=127.0.0.1"
-
-    huge_forwarded = "1.2.3.4,#{'a' * (path::MAX_IP_HEADER_BYTES + 1)}"
-    env = { "REMOTE_ADDR" => "127.0.0.1", "HTTP_X_FORWARDED_FOR" => huge_forwarded }
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp-config.php", env: env))
-    assert_equal "127.0.0.1", matches.last[:ip]
-
-    env = { "REMOTE_ADDR" => "a" * (path::MAX_IP_BYTES + 1) }
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp-config.php", env: env))
-    assert_nil matches.last[:ip]
+    Rack::Attack::Honeypot.configuration.disable_trap_path("/.env")
+    refute Rack::Attack::Honeypot.trap_page?(request("GET", "/.env"))
+    assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/.env"))
   end
 
   def test_pack_data_is_frozen_and_provenance_is_recorded

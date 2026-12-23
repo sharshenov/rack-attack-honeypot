@@ -9,12 +9,11 @@ module Rack
         MAX_PATH_BYTES = 2048
         MAX_METHOD_BYTES = 64
         MAX_CONTENT_LENGTH_BYTES = 64
-        MAX_IP_HEADER_BYTES = 512
-        MAX_IP_BYTES = 256
         EMPTY_QUERY = "".b.freeze
         OVERLONG_PATH = "/\u0000".freeze
         OVERSIZED_METHOD = "INVALID".freeze
-        IP_HEADERS = %w[REMOTE_ADDR HTTP_FORWARDED HTTP_X_FORWARDED_FOR].freeze
+        CONTENT_LENGTH_HEADERS = %w[CONTENT_LENGTH HTTP_CONTENT_LENGTH].freeze
+        TRANSFER_ENCODING_HEADERS = %w[HTTP_TRANSFER_ENCODING TRANSFER_ENCODING].freeze
 
         module_function
 
@@ -28,6 +27,8 @@ module Rack
 
           encoding = path.encoding
           path = path.start_with?("/") ? path.dup : "/#{path}"
+          return OVERLONG_PATH if path.bytesize > MAX_PATH_BYTES
+
           path.squeeze!("/")
           path.delete_suffix!("/") unless path == "/"
           path.force_encoding(encoding).freeze
@@ -58,6 +59,7 @@ module Rack
           text = raw.to_s
           return OVERLONG_PATH if text.bytesize > MAX_PATH_BYTES
           return OVERLONG_PATH unless text.valid_encoding? && text.encoding.ascii_compatible?
+          return text if text.start_with?("/") && !text.end_with?("/") && !text.include?("//")
 
           normalize(text)
         rescue ArgumentError, Encoding::CompatibilityError
@@ -68,17 +70,9 @@ module Rack
           bounded_query(env["QUERY_STRING"])
         end
 
-        def request_ip(request, env = request_env(request))
-          raw = safe_ip_headers?(env) && request.respond_to?(:ip) ? request.ip : nil
-          raw = env["REMOTE_ADDR"] if raw.nil?
-          bounded_ip(raw)
-        rescue StandardError
-          bounded_ip(env["REMOTE_ADDR"])
-        end
-
         def body_indicator?(env)
           lengths = []
-          %w[CONTENT_LENGTH HTTP_CONTENT_LENGTH].each do |header|
+          CONTENT_LENGTH_HEADERS.each do |header|
             value = env[header]
             next if value.nil?
 
@@ -90,7 +84,7 @@ module Rack
           end
           return true if lengths.length == 2 && lengths[0] != lengths[1]
 
-          %w[HTTP_TRANSFER_ENCODING TRANSFER_ENCODING].any? { |header| !env[header].nil? }
+          TRANSFER_ENCODING_HEADERS.any? { |header| !env[header].nil? }
         end
 
         def zero_content_length?(text)
@@ -153,31 +147,6 @@ module Rack
           text.encoding == Encoding::BINARY ? text : text.b
         end
         private_class_method :bounded_query
-
-        def safe_ip_headers?(env)
-          IP_HEADERS.all? do |header|
-            value = env[header]
-            next true if value.nil?
-            next false unless value.is_a?(String)
-            next false if value.bytesize > MAX_IP_HEADER_BYTES
-
-            value.valid_encoding? && value.encoding.ascii_compatible?
-          end
-        end
-        private_class_method :safe_ip_headers?
-
-        def bounded_ip(value)
-          return nil if value.nil?
-
-          text = value.is_a?(String) ? value : value.to_s
-          return nil if text.empty? || text.bytesize > MAX_IP_BYTES
-          return nil unless text.valid_encoding? && text.encoding.ascii_compatible?
-
-          text.b
-        rescue StandardError
-          nil
-        end
-        private_class_method :bounded_ip
 
         def decode_query_component(component)
           return "" if component.nil?

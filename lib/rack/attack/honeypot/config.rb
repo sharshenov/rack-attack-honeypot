@@ -9,14 +9,13 @@ module Rack
   class Attack
     module Honeypot
       class Config
-        ASSET_STUB_RESPONSE = :asset_stub.freeze
         MANUAL_DISABLE = :manual
         COLLISION_DISABLE = :collision
         private_constant :MANUAL_DISABLE, :COLLISION_DISABLE
 
-        Trap = Data.define(:path, :response, :trigger_methods, :label) do
+        Trap = Data.define(:path, :response, :trigger_methods) do
           def stub?
-            response == ASSET_STUB_RESPONSE
+            response.nil?
           end
         end
 
@@ -37,11 +36,10 @@ module Rack
 
           @traps = {}
           @allow_collisions = Set.new
-          @disabled = { trap: {}, scanner: {} }.freeze
-          @disabled_trap_paths = @disabled.fetch(:trap)
-          @disabled_scanner_paths = @disabled.fetch(:scanner)
+          @disabled_trap_paths = {}
+          @disabled_scanner_paths = {}
 
-          Builtins::TRAPS.each { |path, response| add_trap(path, response: response, label: "builtin") }
+          Builtins::TRAPS.each { |path, response| add_trap(path, response: response) }
         end
 
         def viewing_methods=(methods)
@@ -59,17 +57,17 @@ module Rack
           self
         end
 
-        def add_trap(path, response:, trigger_methods: nil, label: nil)
+        def add_trap(path, response:, trigger_methods: nil)
           response_name = response.to_sym if response.respond_to?(:to_sym)
           unless response_name && Responses::SUPPORTED_RESPONSE_TYPES.include?(response_name)
             raise ArgumentError, "unknown honeypot response: #{response.inspect}"
           end
 
-          register_trap(path, response_name, trigger_methods, label)
+          register_trap(path, response_name, trigger_methods)
         end
 
-        def add_asset_stub(path, label: nil)
-          register_trap(path, ASSET_STUB_RESPONSE, nil, label)
+        def add_asset_stub(path)
+          register_trap(path, nil, nil)
         end
 
         def add_builtin_asset_stubs!
@@ -77,7 +75,7 @@ module Rack
             next if @disabled_trap_paths.key?(path)
             next if @traps.key?(path)
 
-            add_asset_stub(path, label: "builtin")
+            add_asset_stub(path)
           end
           self
         end
@@ -100,12 +98,15 @@ module Rack
         def replace_collision_disables!(collisions)
           reset_collision_disables!
           collisions.each do |collision|
-            @disabled.fetch(collision.kind)[collision.path] ||= COLLISION_DISABLE
+            paths = collision.kind == :trap ? @disabled_trap_paths : @disabled_scanner_paths
+            paths[collision.path] ||= COLLISION_DISABLE
           end
         end
 
         def reset_collision_disables!
-          @disabled.each_value { |paths| paths.delete_if { |_path, source| source == COLLISION_DISABLE } }
+          [@disabled_trap_paths, @disabled_scanner_paths].each do |paths|
+            paths.delete_if { |_path, source| source == COLLISION_DISABLE }
+          end
           self
         end
 
@@ -124,7 +125,13 @@ module Rack
         end
 
         def page_trap(request)
-          trap_for(request, :page)
+          env = Path.request_env(request)
+          return unless @viewing_methods.include?(Path.request_method(request))
+
+          trap = active_trap_normalized(Path.request_path(request, env))
+          return unless trap
+
+          trap unless Path.body_indicator?(env)
         end
 
         def trap_page?(request)
@@ -132,7 +139,19 @@ module Rack
         end
 
         def trap_interaction(request)
-          trap_for(request, :interaction)
+          env = Path.request_env(request)
+          trap = active_trap_normalized(Path.request_path(request, env))
+          return unless trap
+
+          method = Path.request_method(request)
+          if @viewing_methods.include?(method)
+            return trap if Path.body_indicator?(env)
+            return nil
+          end
+
+          triggers = trap.trigger_methods
+          interaction = triggers ? triggers.include?(method) : !@safe_methods.include?(method)
+          trap if interaction
         end
 
         def trap?(request)
@@ -142,19 +161,22 @@ module Rack
         def known_scanner_path?(request)
           path = Path.request_path(request)
           return false if @disabled_scanner_paths.key?(path)
+          return false if active_trap_normalized(path)
           return false unless Pack.match(path)
           return true unless @dry_run
 
-          DryRun.log_match(request, path, logger: @logger, on_match: @on_match)
+          DryRun.log_match(path, logger: @logger, on_match: @on_match)
           false
         end
 
         private
 
-        def register_trap(path, response, trigger_methods, label)
+        def register_trap(path, response, trigger_methods)
           normalized = normalize_configured_path!(path)
+          raise ArgumentError, "trap path must not contain percent escapes" if normalized.include?("%")
+
           triggers = normalize_methods(trigger_methods) if trigger_methods
-          trap = Trap.new(normalized, response, triggers, label && label.to_s.freeze)
+          trap = Trap.new(normalized, response, triggers)
           @disabled_trap_paths.delete(normalized)
           @traps[normalized] = trap
         end
@@ -203,24 +225,6 @@ module Rack
           return nil if @disabled_trap_paths.key?(normalized)
 
           @traps[normalized]
-        end
-
-        def trap_for(request, kind)
-          env = Path.request_env(request)
-          trap = active_trap_normalized(Path.request_path(request, env))
-          return unless trap
-
-          trap if classify(trap, Path.request_method(request), env) == kind
-        end
-
-        def classify(trap, method, env)
-          if @viewing_methods.include?(method)
-            return Path.body_indicator?(env) ? :interaction : :page
-          end
-
-          triggers = trap.trigger_methods
-          interaction = triggers ? triggers.include?(method) : !@safe_methods.include?(method)
-          interaction ? :interaction : :pass
         end
       end
     end

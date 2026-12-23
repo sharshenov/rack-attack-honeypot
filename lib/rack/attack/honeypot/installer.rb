@@ -6,7 +6,6 @@ module Rack
     module Honeypot
       module Installer
         TRAP_RULE_NAME = "honeypot trap interactions".freeze
-        SCANNER_RULE_NAME = "honeypot known scanner paths".freeze
         # Rails' deferred middleware proxy records operations but cannot answer include?.
         REGISTERED_PROXIES = ObjectSpace::WeakMap.new
         private_constant :REGISTERED_PROXIES
@@ -28,37 +27,33 @@ module Rack
           install_app_logger!(app) if app
           ::Rack::Attack::Honeypot.configuration.add_builtin_asset_stubs!
           install_trap_rule(ban_findtime, ban_bantime)
-          install_scanner_rule(ban_findtime, ban_bantime)
           install_responder! if responder
           true
         end
 
         def install_middleware!(app)
           target = middleware_target(app)
-          unless target.respond_to?(:insert_before)
-            raise ArgumentError, "Target does not support middleware.insert_before"
+          unless target.respond_to?(:insert_after)
+            raise ArgumentError, "Target does not support middleware.insert_after"
           end
           unless target.respond_to?(:include?)
             return if REGISTERED_PROXIES.key?(target)
 
-            target.insert_before(::Rack::Attack, Middleware)
+            target.insert_after(::Rack::Attack, Middleware)
             REGISTERED_PROXIES[target] = true
             return
           end
 
           return if target.include?(Middleware)
-          if !target.include?(::Rack::Attack) && target.respond_to?(:use)
-            target.use(Middleware)
-          else
-            target.insert_before(::Rack::Attack, Middleware)
-          end
+
+          target.insert_after(::Rack::Attack, Middleware)
         end
         private_class_method :install_middleware!
 
         def middleware_target(target)
           if target.respond_to?(:config) && target.config.respond_to?(:middleware)
             target.config.middleware
-          elsif target.respond_to?(:middleware) && target.middleware.respond_to?(:insert_before)
+          elsif target.respond_to?(:middleware) && target.middleware.respond_to?(:insert_after)
             target.middleware
           else
             target
@@ -79,43 +74,16 @@ module Rack
         private_class_method :install_app_logger!
 
         def install_trap_rule(findtime, bantime)
-          install_blocklist_rule(
-            TRAP_RULE_NAME,
-            "honeypot",
-            findtime,
-            bantime,
-            ::Rack::Attack::Honeypot.method(:trap?)
-          )
-        end
-        private_class_method :install_trap_rule
-
-        def install_scanner_rule(findtime, bantime)
-          install_blocklist_rule(
-            SCANNER_RULE_NAME,
-            "honeypot-scanner",
-            findtime,
-            bantime,
-            ::Rack::Attack::Honeypot.method(:known_scanner_path?)
-          )
-        end
-        private_class_method :install_scanner_rule
-
-        def install_blocklist_rule(name, discriminator_prefix, findtime, bantime, predicate)
-          ::Rack::Attack.blocklist(name) do |request|
-            ip = ::Rack::Attack::Honeypot::Path.request_ip(request)
-            if ip.nil?
-              predicate.call(request)
-            else
-              ::Rack::Attack::Fail2Ban.filter(
-                "#{discriminator_prefix}:#{ip}",
-                maxretry: 0,
-                findtime: findtime,
-                bantime: bantime
-              ) { predicate.call(request) }
-            end
+          ::Rack::Attack.blocklist(TRAP_RULE_NAME) do |request|
+            ::Rack::Attack::Fail2Ban.filter(
+              "honeypot:#{request.ip}",
+              maxretry: 0,
+              findtime: findtime,
+              bantime: bantime
+            ) { ::Rack::Attack::Honeypot.trap?(request) }
           end
         end
-        private_class_method :install_blocklist_rule
+        private_class_method :install_trap_rule
 
         def install_responder!
           existing = ::Rack::Attack.blocklisted_responder

@@ -1,5 +1,3 @@
-require_relative "path"
-
 module Rack
   class Attack
     module Honeypot
@@ -8,16 +6,10 @@ module Rack
 
         module_function
 
-        def log_match(request, target, logger:, on_match:)
-          ip = Path.request_ip(request)
-          ip = sanitize(ip) if ip
+        def log_match(target, logger:, on_match:)
           path = sanitize(target)
-          if logger
-            message = "[rack-attack-honeypot] dry-run scanner match path=#{path}"
-            message << " ip=#{ip}" if ip
-            logger.info(message)
-          end
-          on_match&.call(kind: "scanner", path: path, ip: ip)
+          logger&.info("[rack-attack-honeypot] dry-run scanner match path=#{path}")
+          on_match&.call(kind: "scanner", path: path)
         end
 
         def sanitize(text)

@@ -22,7 +22,7 @@ class FakeMiddlewareProxy
     @calls = []
   end
 
-  def insert_before(*args)
+  def insert_after(*args)
     @calls << args
   end
 end
@@ -74,11 +74,10 @@ class RailtieTest < HoneypotTestCase
     middleware_names = HoneypotTestRailsApp::Application.middleware.map(&:name)
     assert_includes middleware_names, "Rack::Attack"
     assert_equal 1, middleware_names.count("Rack::Attack::Honeypot::Middleware")
-    assert_operator middleware_names.index("Rack::Attack::Honeypot::Middleware"), :<, middleware_names.index("Rack::Attack")
+    assert_operator middleware_names.index("Rack::Attack"), :<, middleware_names.index("Rack::Attack::Honeypot::Middleware")
 
     assert_equal [
-      Rack::Attack::Honeypot::Installer::TRAP_RULE_NAME,
-      Rack::Attack::Honeypot::Installer::SCANNER_RULE_NAME
+      Rack::Attack::Honeypot::Installer::TRAP_RULE_NAME
     ], Rack::Attack.configuration.blocklists.keys
     responder = Rack::Attack.blocklisted_responder
     assert_kind_of Rack::Attack::Honeypot::Responder::Chain, responder
@@ -127,14 +126,13 @@ class RailtieTest < HoneypotTestCase
 
     assert_equal [[Rack::Attack, Rack::Attack::Honeypot::Middleware]], proxy.calls
     assert_equal [
-      Rack::Attack::Honeypot::Installer::TRAP_RULE_NAME,
-      Rack::Attack::Honeypot::Installer::SCANNER_RULE_NAME
+      Rack::Attack::Honeypot::Installer::TRAP_RULE_NAME
     ], Rack::Attack.configuration.blocklists.keys
   end
 
-  def test_install_helper_rejects_target_without_insert_before_before_installing_rules
+  def test_install_helper_rejects_target_without_insert_after_before_installing_rules
     error = assert_raises(ArgumentError) { Rack::Attack::Honeypot.install!(Object.new) }
-    assert_match(/insert_before/, error.message)
+    assert_match(/insert_after/, error.message)
     assert_empty Rack::Attack.configuration.blocklists
   end
 end

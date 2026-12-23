@@ -46,13 +46,10 @@ class InstallerTest < HoneypotTestCase
     Rack::Attack::Honeypot.install!(stack, responder: false)
 
     assert_equal [
-      "Rack::Attack::Honeypot::Middleware",
-      "Rack::Attack"
+      "Rack::Attack",
+      "Rack::Attack::Honeypot::Middleware"
     ], stack.map(&:name)
-    assert_equal [
-      Installer::TRAP_RULE_NAME,
-      Installer::SCANNER_RULE_NAME
-    ], Rack::Attack.configuration.blocklists.keys
+    assert_equal [Installer::TRAP_RULE_NAME], Rack::Attack.configuration.blocklists.keys
   end
 
   def test_install_infers_app_logger_when_unset_and_preserves_configured_logger
@@ -75,10 +72,7 @@ class InstallerTest < HoneypotTestCase
     original_responder = Rack::Attack.blocklisted_responder
     Rack::Attack::Honeypot.install!(responder: false)
 
-    assert_equal [
-      Installer::TRAP_RULE_NAME,
-      Installer::SCANNER_RULE_NAME
-    ], Rack::Attack.configuration.blocklists.keys
+    assert_equal [Installer::TRAP_RULE_NAME], Rack::Attack.configuration.blocklists.keys
     assert_same original_responder, Rack::Attack.blocklisted_responder
   end
 
@@ -147,39 +141,18 @@ class InstallerTest < HoneypotTestCase
     refute Rack::Attack::Honeypot.configuration.active_trap("/wp-admin/load-styles.php")
   end
 
-  def test_malformed_ip_matches_block_without_sharing_a_ban_key
-    Rack::Attack::Honeypot.install!(responder: false, ban_findtime: 60, ban_bantime: 3600)
-    app_calls = []
-    app = lambda do |env|
-      app_calls << [env["REQUEST_METHOD"], env["PATH_INFO"]]
-      [200, { "content-type" => "text/plain" }, ["app"]]
-    end
-    stack = stack_with(app)
-    oversized_ip = "a" * (Rack::Attack::Honeypot::Path::MAX_IP_BYTES + 1)
-    invalid_ip = "1.2.3.4\xFF".dup.force_encoding(Encoding::UTF_8)
-
-    assert_equal 403, call_stack(stack, "POST", "/wp-login.php", oversized_ip)[0]
-    assert_equal 200, call_stack(stack, "GET", "/real-page", invalid_ip)[0]
-    assert_equal 403, call_stack(stack, "GET", "/wp-config.php", invalid_ip)[0]
-    assert_equal 200, call_stack(stack, "GET", "/real-page", oversized_ip)[0]
-    assert_equal [["GET", "/real-page"], ["GET", "/real-page"]], app_calls
-
-    assert_equal 403, call_stack(stack, "POST", "/wp-login.php", "203.0.113.90")[0]
-    assert_equal 403, call_stack(stack, "GET", "/real-page", "203.0.113.90")[0]
-  end
-
-  def test_install_with_app_waits_for_rack_attack_middleware_when_registered_later
+  def test_install_with_app_inserts_middleware_after_rack_attack_when_registered_later
     stack = ActionDispatch::MiddlewareStack.new
-    Rack::Attack::Honeypot.install!(stack, responder: false)
     stack.use(Rack::Attack)
+    Rack::Attack::Honeypot.install!(stack, responder: false)
 
     assert_equal [
-      "Rack::Attack::Honeypot::Middleware",
-      "Rack::Attack"
+      "Rack::Attack",
+      "Rack::Attack::Honeypot::Middleware"
     ], stack.map(&:name)
   end
 
-  def test_install_bans_trap_and_known_scanner_interactions_on_first_hit
+  def test_install_bans_trap_interactions_on_first_hit_and_does_not_install_scanner_rule
     Rack::Attack::Honeypot.install!(ban_findtime: 60, ban_bantime: 3600)
 
     app_calls = []
@@ -201,25 +174,14 @@ class InstallerTest < HoneypotTestCase
     assert_empty app_calls
 
     page = call_stack(stack, "GET", "/wp-login.php", trap_ip)
-    assert_equal 200, page[0]
-    assert_includes page[2].join, "Username or Email Address"
+    assert_equal 403, page[0]
+    assert_equal ["Forbidden\n"], page[2]
     assert_empty app_calls
 
     scanner_ip = "203.0.113.72"
     scanner = call_stack(stack, "GET", "/wp-config.php", scanner_ip)
-    assert_equal 403, scanner[0]
-    assert_empty app_calls
-    scanner_follow_up = call_stack(stack, "GET", "/real-page", scanner_ip)
-    assert_equal 403, scanner_follow_up[0]
-    assert_empty app_calls
-
-    exposure_ip = "203.0.113.73"
-    exposure = call_stack(stack, "GET", "/docker-compose.yml", exposure_ip)
-    assert_equal 403, exposure[0]
-    assert_empty app_calls
-    exposure_follow_up = call_stack(stack, "GET", "/real-page", exposure_ip)
-    assert_equal 403, exposure_follow_up[0]
-    assert_empty app_calls
+    assert_equal 200, scanner[0]
+    assert_equal [["GET", "/wp-config.php"]], app_calls
   end
 
   def test_install_does_not_double_chain_manually_chained_responder
@@ -255,8 +217,8 @@ class InstallerTest < HoneypotTestCase
     assert_includes trap[2].join, "Invalid username."
     assert_empty existing_calls
 
-    scanner = call_stack(stack, "GET", "/wp-config.php", "203.0.113.75")
-    assert_equal 418, scanner[0]
-    assert_equal ["/wp-config.php"], existing_calls
+    blocked = call_stack(stack, "GET", "/real-page", "203.0.113.74")
+    assert_equal 418, blocked[0]
+    assert_equal ["/real-page"], existing_calls
   end
 end

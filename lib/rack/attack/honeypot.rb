@@ -45,10 +45,10 @@ module Rack
             ::Rack::Attack.respond_to?(:blocklist)
         end
 
-        # Installs canonical honeypot protection: named Rack::Attack rules for
-        # trap interactions and known scanner paths plus the responder chain.
-        # When an app or middleware stack is passed, inserts Honeypot::Middleware
-        # before Rack::Attack as well. Rails apps call this from a config
+        # Installs canonical honeypot protection: the trap interaction
+        # blocklist rule, built-in asset stubs, and the responder chain. When
+        # an app or middleware stack is passed, inserts Honeypot::Middleware
+        # after Rack::Attack as well. Rails apps call this from a config
         # initializer after configuring the honeypot.
         def install!(app = nil, **options)
           Installer.install!(app, **options)

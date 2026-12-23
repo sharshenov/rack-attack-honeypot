@@ -1,10 +1,11 @@
 # Project constraints
 
-This gem sits on the request hot path before application routing and
-Rack::Attack blocking. Every predicate can receive attacker-controlled paths,
-query strings, methods, and headers. Treat request-time code as
-security-sensitive first; honeypot behavior is the core product, path and pack
-checks are secondary.
+This gem sits on the request hot path around Rack::Attack and before
+application routing. Its middleware runs after Rack::Attack blocking; its
+predicates run inside Rack::Attack rules. Every predicate can receive
+attacker-controlled paths, query strings, methods, and headers. Treat
+request-time code as security-sensitive first; honeypot behavior is the core
+product, path and pack checks are secondary.
 
 ## Request-time invariants
 
@@ -15,10 +16,13 @@ checks are secondary.
 - Do not cache attacker-derived data in env, globals, class variables, or
   growing collections. Prefer cheap bounded stateless work over retained state.
 - Bound and validate before converting attacker data: query strings must be
-  capped before binary copies, and address handling must check forwarded
-  header sizes/encodings before calling request.ip and sanitize callback data.
+  capped before binary copies. IP extraction, ban keys, and blocking belong to
+  Rack::Attack/application rules; do not add forwarded-header parsing or IP
+  helpers to the gem. Dry-run callbacks carry sanitized bounded path data only.
 - Keep path normalization minimal: slash shape only, percent escapes left
   literal. Do not reintroduce Rails/Journey path emulation or percent-decoding.
+  Trap paths reject percent escapes; scanner paths list both percent-escape
+  case variants.
 - Treat query strings as bytes; decode only candidate keys and values. Invalid
   or non-ASCII-compatible encodings must fail closed and never raise out of a
   predicate.
@@ -33,8 +37,8 @@ checks are secondary.
 - Route collision checks distinguish no-route misses from matched routes with
   missing controllers, and never run at Rails boot.
 - Configuration must reject NUL/internal sentinel paths, non-ASCII-compatible
-  paths, and oversized or reserved methods so fail-closed sentinels cannot
-  match user configuration.
+  paths, percent-containing trap paths, and oversized or reserved methods so
+  fail-closed sentinels cannot match user configuration.
 
 ## Growth and structure
 
@@ -48,12 +52,13 @@ enough to audit in one sitting.
 
 Keep integration to one canonical path: Rails apps call
 `Rack::Attack::Honeypot.install!` from `config/initializers/honeypot.rb` after
-configuring, and `install!` wires middleware before Rack::Attack, named rules
-for trap interactions and known scanner paths, built-in 204 asset stubs, and the
-responder chain. The
-Railtie only supplies the collision rake task. Do not add automatic install
-hooks, parallel install APIs, or duplicate canonical rule definitions in
-documentation or tests. Route collision checks stay CI/deploy only.
+configuring, and `install!` wires middleware after Rack::Attack, the trap
+interaction blocklist rule, built-in 204 asset stubs, and the responder chain.
+The scanner rule is opt-in for application-owned Rack::Attack rules and is not
+installed by `install!`. The Railtie only supplies the collision rake task. Do
+not add automatic install hooks, parallel install APIs, or duplicate rule
+definitions in documentation and tests. Route collision checks stay CI/deploy
+only.
 
 ## Verification expectations
 

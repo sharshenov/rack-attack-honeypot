@@ -16,8 +16,8 @@ abort "rules installed prematurely" unless Rack::Attack.configuration.blocklists
 Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
 Rack::Attack::Honeypot.install!
 app = Rack::Builder.new do
-  use Rack::Attack::Honeypot::Middleware
   use Rack::Attack
+  use Rack::Attack::Honeypot::Middleware
   run ->(_) { [200, { "content-type" => "text/plain" }, ["app"]] }
 end.to_app
 

@@ -31,7 +31,18 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty body
   end
 
-  def test_get_trap_page_is_served_before_rack_attack_and_app
+  def install_scanner_rule(findtime: 60, bantime: 3600)
+    Rack::Attack.blocklist("honeypot known scanner paths") do |request|
+      Rack::Attack::Fail2Ban.filter(
+        "honeypot-scanner:#{request.ip}",
+        maxretry: 0,
+        findtime: findtime,
+        bantime: bantime
+      ) { Rack::Attack::Honeypot.known_scanner_path?(request) }
+    end
+  end
+
+  def test_get_trap_page_is_served_after_rack_attack_and_before_app
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
@@ -59,8 +70,14 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
 
     get_trap = call_stack(stack, "GET", "/wp-login.php", ip)
-    assert_equal 200, get_trap[0]
-    assert_includes get_trap[2].join, 'name="log"'
+    assert_equal 403, get_trap[0]
+    assert_equal ["Forbidden\n"], get_trap[2]
+    assert_empty app.calls
+
+    fresh_ip = "203.0.113.19"
+    fresh_page = call_stack(stack, "GET", "/wp-login.php", fresh_ip)
+    assert_equal 200, fresh_page[0]
+    assert_includes fresh_page[2].join, 'name="log"'
     assert_empty app.calls
   end
 
@@ -147,18 +164,19 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_equal 2, app.calls.size
   end
 
-  def test_middleware_order_matters_for_already_banned_ip_trap_pages
+  def test_middleware_order_blocks_banned_ip_trap_pages
     install_rules
     app = CapturingApp.new
-    correct_stack = stack_with(app, order: [:honeypot, :attack])
-    wrong_stack = stack_with(app, order: [:attack, :honeypot])
+    correct_stack = stack_with(app, order: [:attack, :honeypot])
+    wrong_stack = stack_with(app, order: [:honeypot, :attack])
     ip = "203.0.113.30"
 
     call_stack(correct_stack, "POST", "/wp-login.php", ip)
-    assert_equal 200, call_stack(correct_stack, "GET", "/wp-login.php", ip)[0]
+    assert_equal 403, call_stack(correct_stack, "GET", "/wp-login.php", ip)[0]
 
-    call_stack(wrong_stack, "POST", "/wp-login.php", ip)
-    assert_equal 403, call_stack(wrong_stack, "GET", "/wp-login.php", ip)[0]
+    wrong_ip = "203.0.113.130"
+    call_stack(wrong_stack, "POST", "/wp-login.php", wrong_ip)
+    assert_equal 200, call_stack(wrong_stack, "GET", "/wp-login.php", wrong_ip)[0]
     assert_empty app.calls
   end
 
@@ -219,13 +237,14 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
   end
 
-  def test_scanner_rule_dry_run_logs_without_banning_then_bans_when_live
+  def test_scanner_rule_is_opt_in_and_dry_run_logs_without_banning_then_bans_when_live
     logger = StringLogger.new
     Rack::Attack::Honeypot.configure do |config|
       config.logger = logger
       config.dry_run = true
     end
     install_rules
+    install_scanner_rule
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.32"
@@ -234,7 +253,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_equal 200, dry[0]
     assert_equal [["GET", "/wp-config.php"]], app.calls
     assert_includes logger.to_s, "dry-run scanner match path=/wp-config.php"
-    assert_includes logger.to_s, "ip=#{ip}"
+    refute_includes logger.to_s, "ip="
 
     Rack::Attack::Honeypot.configure { |config| config.dry_run = false }
     live_ip = "203.0.113.33"
@@ -246,14 +265,19 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_equal 403, follow_up[0]
   end
 
-  def test_known_scanner_path_is_enabled_by_default
+  def test_known_scanner_path_rule_is_not_installed_by_default
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
 
     response = call_stack(stack, "GET", "/wp-config.php", "203.0.113.34")
-    assert_equal 403, response[0]
-    assert_empty app.calls
+    assert_equal 200, response[0]
+    assert_equal [["GET", "/wp-config.php"]], app.calls
+
+    install_scanner_rule
+    blocked = call_stack(stack, "GET", "/wp-config.php", "203.0.113.135")
+    assert_equal 403, blocked[0]
+    assert_equal [["GET", "/wp-config.php"]], app.calls
   end
 
   def test_shared_cache_blocks_across_middleware_stack_instances
