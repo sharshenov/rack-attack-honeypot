@@ -479,10 +479,12 @@ Safety properties:
 
 ## Development
 
-`.mise.toml` covers Ruby 4.0, 3.4, and 3.3. `bin/ci` is the verification gate:
-it runs Minitest and a fresh-process standalone Rack smoke test on all three
-Rubies, checks the Rack 2.2 / Rack::Attack 6.6 / Rails 7.1 combination on Ruby
-3.3 via `gemfiles/minimum.gemfile`, and checks gem packaging.
+`bin/ci` runs Minitest and a fresh-process standalone Rack smoke test on
+Ruby 4.0, 3.4, and 3.3 with Rails 8.1, Rack 3.2, and Rack::Attack 6.8.
+It also tests Rails 8.0, Rack 2.2, and Rack::Attack 6.6 on Ruby 3.3 via
+`gemfiles/minimum.gemfile` and checks gem packaging. The test application
+loads the defaults for the Rails version under test. Rails is not a runtime
+dependency.
 
 ```sh
 bin/ci

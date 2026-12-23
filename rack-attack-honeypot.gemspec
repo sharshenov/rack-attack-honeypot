@@ -29,6 +29,6 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "minitest", ">= 5.0"
   spec.add_development_dependency "nokogiri", ">= 1.12"
   spec.add_development_dependency "rack-attack", ">= 6.6"
-  spec.add_development_dependency "rails", ">= 7.1"
+  spec.add_development_dependency "rails", ">= 8.0"
   spec.add_development_dependency "rake", ">= 13.0"
 end

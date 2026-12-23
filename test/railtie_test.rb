@@ -7,7 +7,7 @@ class SessionsController < ActionController::Base; end
 module HoneypotTestRailsApp
   class Application < Rails::Application
     config.root = File.expand_path("../tmp/railtie-test-app", __dir__)
-    config.load_defaults 7.1
+    config.load_defaults "#{Rails::VERSION::MAJOR}.#{Rails::VERSION::MINOR}"
     config.eager_load = false
     config.secret_key_base = "test-secret-key-base"
     config.logger = Logger.new(nil)
