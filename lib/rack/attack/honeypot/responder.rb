@@ -7,15 +7,9 @@ module Rack
       module Responder
         module_function
 
-        def default_responder
-          lambda do |_request|
-            [
-              403,
-              { "content-type" => "text/plain; charset=utf-8", "content-length" => "10" },
-              ["Forbidden\n"]
-            ]
-          end
-        end
+        DEFAULT_RESPONSE = Responses.freeze_response(
+          403, { "content-type" => Responses::PLAIN_TYPE, "content-length" => "10" }, "Forbidden\n"
+        )
 
         class Chain
           def initialize(fallback, config: nil)
@@ -24,8 +18,7 @@ module Rack
           end
 
           def call(request)
-            active_config = @config || Honeypot.configuration
-            Responder.fake_response(request, config: active_config) || @fallback.call(request)
+            Responder.fake_response(request, config: @config) || @fallback.call(request)
           end
         end
 
@@ -36,7 +29,7 @@ module Rack
         def chain(existing_responder = nil, config: nil)
           return existing_responder if existing_responder.is_a?(Chain)
 
-          Chain.new(existing_responder || default_responder, config: config)
+          Chain.new(existing_responder || DEFAULT_RESPONSE.method(:to_rack), config: config)
         end
 
         def fake_response(request, config: nil)
@@ -44,10 +37,7 @@ module Rack
           trap = active_config.trap_interaction(request)
           return nil unless trap
 
-          response = Responses.post_response(trap)
-          return nil unless response
-
-          [response.status, response.headers.dup, response.body]
+          Responses.post_response(trap)&.to_rack(request)
         end
       end
     end

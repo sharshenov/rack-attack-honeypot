@@ -7,6 +7,9 @@ module Rack
       module Installer
         TRAP_RULE_NAME = "honeypot trap interactions".freeze
         SCANNER_RULE_NAME = "honeypot known scanner paths".freeze
+        # Rails' deferred middleware proxy records operations but cannot answer include?.
+        REGISTERED_PROXIES = ObjectSpace::WeakMap.new
+        private_constant :REGISTERED_PROXIES
 
         module_function
 
@@ -17,6 +20,9 @@ module Rack
 
           validate_period!(ban_findtime, "ban_findtime")
           validate_period!(ban_bantime, "ban_bantime")
+          unless defined?(::Rails) || ::Rack::Attack.cache.store
+            raise ArgumentError, "Configure Rack::Attack.cache.store before installing honeypot protection"
+          end
 
           install_middleware!(app) if app
           install_app_logger!(app) if app
@@ -32,9 +38,16 @@ module Rack
           unless target.respond_to?(:insert_before)
             raise ArgumentError, "Target does not support middleware.insert_before"
           end
-          return if target.respond_to?(:include?) && target.include?(Middleware)
+          unless target.respond_to?(:include?)
+            return if REGISTERED_PROXIES.key?(target)
 
-          if target.respond_to?(:include?) && !target.include?(::Rack::Attack) && target.respond_to?(:use)
+            target.insert_before(::Rack::Attack, Middleware)
+            REGISTERED_PROXIES[target] = true
+            return
+          end
+
+          return if target.include?(Middleware)
+          if !target.include?(::Rack::Attack) && target.respond_to?(:use)
             target.use(Middleware)
           else
             target.insert_before(::Rack::Attack, Middleware)

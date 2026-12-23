@@ -9,7 +9,7 @@ module Rack
     module Honeypot
       class Railtie < ::Rails::Railtie
         rake_tasks do
-          load File.expand_path("tasks.rb", __dir__)
+          load ::File.expand_path("tasks.rb", __dir__)
         end
       end
     end

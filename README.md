@@ -133,17 +133,18 @@ this runtime path.
 
 ## Non-Rails Rack integration
 
-Configure the honeypot, install the canonical rules and responder, then place
-the honeypot middleware before Rack::Attack:
+Outside Rails, configure `Rack::Attack.cache.store` **before** calling
+`install!`. Rack::Attack needs the store even for ordinary application
+requests. Use a shared store in production. This single-process development
+example uses `activesupport` (add it to the host Gemfile):
 
 ```ruby
 require "rack/attack"
 require "rack/attack/honeypot"
+require "active_support"
+require "active_support/cache"
 
-Rack::Attack::Honeypot.configure do |config|
-  config.logger = logger
-end
-
+Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
 Rack::Attack::Honeypot.install!
 
 use Rack::Attack::Honeypot::Middleware
@@ -168,7 +169,9 @@ trap interaction bans the IP. `Honeypot.trap?` is true for trap paths with:
 - Any method that is neither a viewing method (`GET`, `HEAD`) nor a safe
   method (`OPTIONS`) by default: POST, PUT, PATCH, DELETE, TRACE, PROPFIND,
   and other non-viewing methods.
-- A custom trap's configured `trigger_methods`.
+- A custom trap's configured `trigger_methods` replace the default policy for
+  non-viewing methods. Viewing methods always take precedence: a bodyless
+  request gets the page, while a body indicator makes it an interaction.
 
 `OPTIONS` is safe by default. `config.viewing_methods=` only accepts `GET` and
 `HEAD`; `config.safe_methods=` can be changed, but do not add normal mutating
@@ -278,7 +281,8 @@ first match and then blocks that IP inside the ban window.
 
 Every active trap, scanner path, query fullpath, and asset stub is checked by
 the route collision task. Targets disabled explicitly with
-`disable_*` are skipped and stay disabled. A collision disables the conflicting
+`disable_*` are skipped and stay disabled. `disable_scanner_path` also excludes
+all query variants of that path from matching and preflight. A collision disables the conflicting
 target in the checked process and the task exits non-zero; fix the route
 conflict or allow it explicitly. Query fullpaths are checked against routes by
 path.
@@ -476,7 +480,9 @@ Safety properties:
 ## Development
 
 `.mise.toml` covers Ruby 4.0, 3.4, and 3.3. `bin/ci` is the verification gate:
-it runs the Minitest suite on all three Rubies and checks gem packaging.
+it runs Minitest and a fresh-process standalone Rack smoke test on all three
+Rubies, checks the Rack 2.2 / Rack::Attack 6.6 / Rails 7.1 combination on Ruby
+3.3 via `gemfiles/minimum.gemfile`, and checks gem packaging.
 
 ```sh
 bin/ci

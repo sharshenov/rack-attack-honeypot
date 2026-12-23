@@ -233,9 +233,9 @@ PLATFORMS
 
 DEPENDENCIES
   minitest (>= 5.0)
+  nokogiri (>= 1.12)
   rack-attack (>= 6.6)
   rack-attack-honeypot!
-  rack-test (>= 2.0)
   rails (>= 7.1)
   rake (>= 13.0)
 

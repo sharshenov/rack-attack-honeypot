@@ -92,7 +92,7 @@ body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,s
 </div>
 
     <p>You are now ready to continue the installation process by downloading the most up-to-date copy of the Magento software.</p>
-      <form id="install_all" method="post" action="/downloader/index.php?A=connectInstallAll" target="connect_iframe" onsubmit="return installAll()">
+      <form id="install_all" method="post" action="/downloader/index.php?A=connectInstallAll" target="connect_iframe">
         <fieldset class="fieldset-download">
 
             <table cellspacing="0" class="form-list">
@@ -118,7 +118,7 @@ body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,s
                 <tr>
                     <td class="label">Use Custom Permissions:</td>
                     <td class="value">
-                        <select onchange="togglePanel(this)" id="use_custom_permissions_mode" name="use_custom_permissions_mode">
+                        <select id="use_custom_permissions_mode" name="use_custom_permissions_mode">
                             <option value="1" >Yes</option>
                             <option value="0" selected="selected">No</option>
                         </select>
@@ -143,7 +143,7 @@ body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,s
                 <tr>
                     <td class="label">Deployment Type:</td>
                     <td class="value">
-                        <select id="inst_protocol" onchange="togglePanel(this)" name="inst_protocol">
+                        <select id="inst_protocol" name="inst_protocol">
                             <option value="0">Local Filesystem</option>
                             <option value="1">FTP Connection</option>
                         </select>
@@ -200,15 +200,7 @@ body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,s
     <iframe id="connect_iframe" name="connect_iframe" src="/downloader/index.php?A=empty" style="width:100%; height:300px;" frameborder="no"></iframe>
 </div>
 
-<script type="text/javascript">
-function togglePanel(element) {
-    var panel = document.getElementById(element.id + '_panel');
-    if (panel) panel.style.display = element.value === '1' ? '' : 'none';
-}
-function installAll() { return true; }
-togglePanel(document.getElementById('use_custom_permissions_mode'));
-togglePanel(document.getElementById('inst_protocol'));
-</script>
+
 
 <a name="connect_iframe_result"></a>
 <div id="connect_iframe_success" style="display:none">
@@ -220,7 +212,7 @@ togglePanel(document.getElementById('inst_protocol'));
     </li>
 </ul>
 
-    <button class="form-button" type="button" onclick="location.href='/'"><span>Continue Magento installation</span></button>
+    <button class="form-button" type="button"><span>Continue Magento installation</span></button>
 </div>
 
 <div id="connect_iframe_failure" style="display:none">
@@ -231,7 +223,7 @@ togglePanel(document.getElementById('inst_protocol'));
                 </ul>
     </li>
 </ul>
-    <button class="form-button" type="button" onclick="location.reload()"><span>Refresh</span></button>
+    <button class="form-button" type="button"><span>Refresh</span></button>
 </div>
 
 <!-- [end] content -->

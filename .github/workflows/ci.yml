@@ -12,6 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         ruby: ["3.3", "3.4", "4.0"]
+        gemfile: ["Gemfile"]
+        include:
+          - ruby: "3.3"
+            gemfile: gemfiles/minimum.gemfile
+    env:
+      BUNDLE_GEMFILE: ${{ matrix.gemfile }}
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -19,5 +25,7 @@ jobs:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - run: bundle exec rake test
+      - name: Standalone Rack (no Rails boot)
+        run: bundle exec ruby -Ilib test/standalone_smoke.rb
       - if: matrix.ruby == '4.0'
         run: bin/gem-smoke

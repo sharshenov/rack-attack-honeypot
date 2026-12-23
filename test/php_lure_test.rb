@@ -1,4 +1,7 @@
 require_relative "test_helper"
+require "nokogiri"
+require "json"
+require "uri"
 
 class PhpLureTest < HoneypotTestCase
   def test_phpinfo_trap_is_static_and_realistic
@@ -254,10 +257,43 @@ class PhpLureTest < HoneypotTestCase
     assert_includes joined, "/adminer/assets/default.css?file=default.css&amp;version=4.7.8"
     assert_includes joined, "/phpmyadmin/js/vendor/jquery/jquery.min.js?v=4.8.1"
     assert_includes joined, "/core/themes/seven/css/theme/install-page.css"
-    assert_includes joined, "PMA_VERSION:\"4.8.1\""
+    assert_includes joined, 'content="phpMyAdmin 4.8.1"'
     assert_includes joined, "<link"
     assert_includes joined, "<script"
     assert_includes joined, "<img"
+  end
+
+  def test_html_bodies_have_no_executable_inline_scripts_or_handlers
+    Dir.glob("*.html", base: Rack::Attack::Honeypot::Responses::BODIES_DIR).each do |file|
+      document = Nokogiri::HTML5(Rack::Attack::Honeypot::Responses.read_body(file))
+      document.css("script").each do |script|
+        next if script["src"] && script.text.strip.empty?
+
+        assert_equal "application/json", script["type"], "#{file}:#{script.line}"
+        JSON.parse(script.text)
+      end
+      handlers = document.xpath("//@*").select { |attribute| attribute.name.start_with?("on") }
+      assert_empty handlers, file
+    end
+  end
+
+  def test_form_actions_resolve_to_active_pages_from_every_builtin_alias
+    config = Rack::Attack::Honeypot.configuration
+    config.traps.each_value do |trap|
+      origin = URI("https://example.test#{trap.path}")
+      responses = Rack::Attack::Honeypot::Responses
+      pages = [responses.response_for(trap, {}), responses.post_response(trap)]
+      pages << responses.response_for(trap, { "QUERY_STRING" => "action=lostpassword" }) if trap.response == :wp_login
+      pages.uniq.each do |page|
+        next unless page.headers["content-type"].start_with?("text/html")
+
+        Nokogiri::HTML5(page.body.join).css("form").each do |form|
+          target = origin.merge(form["action"].to_s)
+          assert_equal origin.origin, target.origin
+          assert config.active_trap(target.path), "#{trap.path} submits to #{target.path}"
+        end
+      end
+    end
   end
 
   def test_all_bundled_asset_urls_are_builtin_stubs
@@ -314,7 +350,7 @@ class PhpLureTest < HoneypotTestCase
       refute_includes response.body.join, ".jsp"
     end
 
-    stub = Rack::Attack::Honeypot::Responses.stub_response
+    stub = Rack::Attack::Honeypot::Responses::STUB_RESPONSE
     assert_equal "noindex, nofollow, noarchive", stub.headers["x-robots-tag"]
     assert_equal "no-store, private, max-age=0", stub.headers["cache-control"]
     assert_equal "nosniff", stub.headers["x-content-type-options"]

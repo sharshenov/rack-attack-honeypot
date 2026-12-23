@@ -99,7 +99,7 @@ class PatternPackTest < HoneypotTestCase
 
     path = "/wp-config.php\r\x1b[31m#{'a' * 400}"
     request = request("GET", "/wp-config.php", env: { "REMOTE_ADDR" => "198.51.100.9" })
-    config.send(:log_match, request, path)
+    Rack::Attack::Honeypot::DryRun.log_match(request, path, logger: logger, on_match: config.on_match)
 
     message = logger.messages.first
     refute_includes message, "\r"

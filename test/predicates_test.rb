@@ -83,6 +83,22 @@ class PredicatesTest < HoneypotTestCase
     assert Rack::Attack::Honeypot.trap?(request("HEAD"))
   end
 
+  def test_viewing_policy_takes_precedence_over_overlapping_trigger_methods
+    config = Rack::Attack::Honeypot.configuration
+    config.add_trap("/custom", response: :generic_admin, trigger_methods: [:get, :head, :post])
+
+    %w[GET HEAD].each do |method|
+      view = request(method, "/custom")
+      assert config.trap_page?(view)
+      refute config.trap?(view)
+      interaction = request(method, "/custom", env: { "CONTENT_LENGTH" => "1" })
+      refute config.trap_page?(interaction)
+      assert config.trap?(interaction)
+    end
+    assert config.trap?(request("POST", "/custom"))
+    refute config.trap?(request("PUT", "/custom"))
+  end
+
   def test_stub_paths_are_trap_paths_but_only_for_non_viewing_methods
     Rack::Attack::Honeypot.configure do |config|
       config.add_asset_stub("/assets/style.css")

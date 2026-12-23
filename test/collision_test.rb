@@ -1,6 +1,7 @@
 require_relative "test_helper"
 
 class FakeRoutingError < StandardError; end
+class CollisionErrorsController < ActionController::Base; end
 
 class FakeRoutes
   attr_reader :lookups
@@ -67,6 +68,20 @@ class CollisionTest < HoneypotTestCase
       env = Rack::MockRequest.env_for("/wp-login.php", method: "GET", input: String.new)
       assert_equal ["app"], middleware.call(env)[2]
     end
+  end
+
+  def test_real_rails_catch_all_skips_dotted_and_encoded_targets_but_not_dynamic_routes
+    config = Rack::Attack::Honeypot.configuration
+    config.add_builtin_asset_stubs!
+    routes = ActionDispatch::Routing::RouteSet.new
+    routes.draw do
+      get "/:slug", to: "collision_errors#not_found", constraints: { slug: /pma/ }
+      get "*path", to: "collision_errors#not_found"
+    end
+    result = Rack::Attack::Honeypot.check_route_collisions!(routes: routes, logger: StringLogger.new)
+    assert_equal ["/pma"], result.collisions.map(&:path)
+    assert config.active_trap("/admin.php")
+    assert config.active_trap("/wp-admin/load-styles.php")
   end
 
   def test_explicit_not_found_catch_all_is_skipped_and_dynamic_route_is_flagged
@@ -209,7 +224,7 @@ class CollisionTest < HoneypotTestCase
       current.disable_trap_path("/admin.php")
       current.disable_scanner_path("/wp-config.php")
       current.disable_scanner_fullpath("/?rest_route=/wp/v2/users")
-      Rack::Attack::Honeypot::Pack.full_paths_for_collision_check.each do |fullpath|
+      Rack::Attack::Honeypot::Pack::FULL_PATHS.each do |fullpath|
         next if fullpath == "/?rest_route=/wp/v2/users"
 
         current.allow_collision_fullpath(fullpath)
@@ -303,7 +318,7 @@ class CollisionTest < HoneypotTestCase
 
     result = Rack::Attack::Honeypot.check_route_collisions!(routes: routes, logger: logger)
     fullpath_collisions = result.collisions.select { |collision| collision.kind == :scanner_fullpath }
-    fullpaths = Rack::Attack::Honeypot::Pack.full_paths_for_collision_check
+    fullpaths = Rack::Attack::Honeypot::Pack::FULL_PATHS
     assert_equal fullpaths.length, fullpath_collisions.size
 
     fullpaths.each do |fullpath|
@@ -311,6 +326,18 @@ class CollisionTest < HoneypotTestCase
       refute Rack::Attack::Honeypot.known_scanner_path?(request_for("GET", path, query: query)),
         "#{fullpath} should be disabled by the root route collision"
     end
+  end
+
+  def test_disabled_scanner_path_excludes_its_query_variants_from_preflight
+    config = Rack::Attack::Honeypot.configuration
+    config.disable_scanner_path("/")
+    routes = FakeRoutes.new { |path, _| { controller: "home", action: "index" } if path == "/" }
+
+    result = Rack::Attack::Honeypot.check_route_collisions!(routes: routes, logger: StringLogger.new)
+    assert_empty result.collisions
+    refute_includes routes.lookups.map(&:first), "/"
+    assert_empty config.disabled_scanner_fullpaths
+    refute config.known_scanner_path?(request_for("GET", "/?rest_route=/wp/v2/users"))
   end
 
   def test_collision_check_covers_all_traps_and_exact_scanner_targets

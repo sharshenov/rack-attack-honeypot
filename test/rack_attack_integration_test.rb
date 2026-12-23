@@ -14,24 +14,25 @@ class CapturingApp
 end
 
 class RackAttackIntegrationTest < HoneypotTestCase
-  def stack_with(app, order: [:honeypot, :attack])
-    builder = Rack::Builder.new
-    order.each do |item|
-      builder.use(item == :honeypot ? Rack::Attack::Honeypot::Middleware : Rack::Attack)
-    end
-    builder.run(app)
-    builder.to_app
+  def test_head_interaction_has_no_body_and_preserves_representation_length
+    Rack::Attack::Honeypot.configure { |config| config.viewing_methods = %w[GET] }
+    Rack::Attack::Honeypot.install!
+    stack = stack_with(CapturingApp.new)
+    status, headers, body = call_stack(stack, "HEAD", "/wp-login.php", "203.0.113.18")
+    assert_equal 200, status
+    assert_empty body
+    assert_operator headers.fetch("content-length").to_i, :>, 0
   end
 
-  def call_stack(stack, method, path, ip, headers = {})
-    env = Rack::MockRequest.env_for(path, method: method, input: String.new)
-    env["REMOTE_ADDR"] = ip
-    env.merge!(headers)
-    stack.call(env)
+  def test_default_responder_preserves_head_semantics
+    status, headers, body = Rack::Attack::Honeypot::Responder.chain.call(request_for("HEAD", "/normal"))
+    assert_equal 403, status
+    assert_equal "10", headers["content-length"]
+    assert_empty body
   end
 
   def test_get_trap_page_is_served_before_rack_attack_and_app
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
 
@@ -43,7 +44,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_post_trap_bans_ip_on_first_hit_and_blocks_follow_up_requests
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.11"
@@ -64,7 +65,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_all_mutating_and_unusual_methods_trigger_first_hit_ban
-    trap_rule
+    install_rules
     methods = %w[POST PUT PATCH DELETE TRACE CONNECT PROPFIND MKCOL COPY MOVE LOCK UNLOCK PURGE CUSTOM]
     methods.each_with_index do |method, index|
       app = CapturingApp.new
@@ -81,7 +82,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_options_is_safe_and_does_not_ban
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.20"
@@ -96,7 +97,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_get_and_head_with_body_indicator_bans_without_middleware_serving_page
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.21"
@@ -115,7 +116,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_non_trap_mutating_requests_are_not_banned_by_method_alone
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.23"
@@ -133,7 +134,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
 
   def test_safelisted_ip_is_not_banned_for_post_trap
     Rack::Attack.safelist("trusted") { |req| req.ip == "198.51.100.7" }
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
 
@@ -147,7 +148,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_middleware_order_matters_for_already_banned_ip_trap_pages
-    trap_rule
+    install_rules
     app = CapturingApp.new
     correct_stack = stack_with(app, order: [:honeypot, :attack])
     wrong_stack = stack_with(app, order: [:attack, :honeypot])
@@ -180,7 +181,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
       [418, { "content-type" => "text/plain" }, ["existing"]]
     end
     Rack::Attack.blocklisted_responder = Rack::Attack::Honeypot::Responder.chain(existing)
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.31"
@@ -206,7 +207,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
       [418, { "content-type" => "text/plain" }, ["existing"]]
     end
     Rack::Attack.blocklisted_responder = Rack::Attack::Honeypot::Responder.chain(existing)
-    trap_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.36"
@@ -224,7 +225,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
       config.logger = logger
       config.dry_run = true
     end
-    scanner_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.32"
@@ -246,7 +247,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_known_scanner_path_is_enabled_by_default
-    scanner_rule
+    install_rules
     app = CapturingApp.new
     stack = stack_with(app)
 
@@ -256,7 +257,7 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_shared_cache_blocks_across_middleware_stack_instances
-    trap_rule
+    install_rules
     app_one = CapturingApp.new
     app_two = CapturingApp.new
     stack_one = stack_with(app_one)

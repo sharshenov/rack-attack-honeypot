@@ -1,5 +1,4 @@
 require_relative "config"
-require_relative "pack"
 
 module Rack
   class Attack
@@ -7,10 +6,10 @@ module Rack
       module Collision
         Collision = Data.define(:kind, :path, :detail, :fullpath)
         Result = Data.define(:collisions, :checked)
-        Target = Data.define(:kind, :path, :fullpath)
 
         RECOGNITION_METHODS = %w[GET HEAD POST PUT PATCH DELETE].freeze
         NOT_FOUND_ACTIONS = /\A(?:not_found|notfound|method_not_allowed|routing_error)\z/i.freeze
+        ROOT_GLOB = %r{\A/\*\w+(?:\(\.:format\))?\z}
 
         module_function
 
@@ -19,66 +18,36 @@ module Rack
           routes ||= rails_routes if routes.nil?
 
           root = public_path || app_public_path(app) || rails_public_path
-          targets = collect_targets(config)
+          checked = 0
           collisions = []
 
-          targets.each do |target|
-            kind = target.kind
-            path = target.path
-            fullpath = target.fullpath
-            allow_path = fullpath || path
-            next if config.allow_collisions.include?(allow_path) || config.allow_collisions.include?(path)
+          config.each_collision_target do |kind, path, fullpath|
+            checked += 1
+            next if config.allow_collisions.include?(path) || config.allow_collisions.include?(fullpath)
 
-            if root && public_collision?(root, path)
-              collisions << Collision.new(kind, path, "public file exists", fullpath).freeze
-              next
+            detail = if root && public_collision?(root, path)
+              "public file exists"
+            elsif routes
+              route_collision_detail(routes, path)
             end
-
-            next unless routes
-
-            detail = route_collision_detail(routes, path)
-            collisions << Collision.new(kind, path, detail, fullpath).freeze if detail
+            collisions << Collision.new(kind, path, detail, fullpath) if detail
           end
 
-          config.reset_collision_disables!
-          collisions.each { |collision| disable(config, collision) }
+          config.replace_collision_disables!(collisions)
           warn_collisions(config, collisions, logger)
 
-          Result.new(collisions.freeze, targets.length).freeze
-        end
-
-        def collect_targets(config)
-          targets = []
-          config.traps.each_key do |path|
-            normalized = Path.normalize(path)
-            next if config.manually_disabled_trap_path?(normalized)
-
-            targets << Target.new(:trap, normalized, nil).freeze
-          end
-          Pack.exact_paths_for_collision_check.each do |path|
-            normalized = Path.normalize(path)
-            next if config.manually_disabled_scanner_path?(normalized)
-
-            targets << Target.new(:scanner, normalized, nil).freeze
-          end
-          Pack.full_paths_for_collision_check.each do |fullpath|
-            next if config.manually_disabled_scanner_fullpath?(fullpath)
-
-            path = Path.normalize(fullpath.split("?", 2).first)
-            targets << Target.new(:scanner_fullpath, path, fullpath.freeze).freeze
-          end
-          targets.freeze
+          Result.new(collisions.freeze, checked)
         end
 
         def public_collision?(public_root, path)
           relative = path.delete_prefix("/")
           return false if relative.empty? || relative.split("/").include?("..")
 
-          root = File.expand_path(public_root.to_s)
-          candidate = File.expand_path(File.join(root, relative))
-          return false unless candidate == root || candidate.start_with?(root + File::SEPARATOR)
+          root = ::File.expand_path(public_root.to_s)
+          candidate = ::File.expand_path(::File.join(root, relative))
+          return false unless candidate == root || candidate.start_with?(root + ::File::SEPARATOR)
 
-          File.exist?(candidate)
+          ::File.exist?(candidate)
         end
 
         def route_collision_detail(routes, path)
@@ -96,7 +65,7 @@ module Rack
             end
 
             next if params.nil?
-            next if explicit_not_found_route?(params, path)
+            next if explicit_not_found_route?(routes, params, path, method)
 
             return "route matched (#{method})"
           end
@@ -121,12 +90,23 @@ module Rack
         end
         private_class_method :route_match_error?
 
-        def explicit_not_found_route?(params, path)
+        def explicit_not_found_route?(routes, params, path, method)
           return false unless params.respond_to?(:to_hash)
 
           hash = params.to_hash
           action = hash[:action] || hash["action"]
           return false unless action.to_s.match?(NOT_FOUND_ACTIONS)
+
+          # Rails splits formats and decodes captures. Inspect the actual route
+          # instead of trying to reconstruct the original path from parameters.
+          if defined?(ActionDispatch::Routing::RouteSet) && routes.is_a?(ActionDispatch::Routing::RouteSet)
+            request = ActionDispatch::Request.new(Rack::MockRequest.env_for(path, method: method))
+            routes.router.recognize(request) do |route, candidate|
+              return candidate[:controller] == hash[:controller] && candidate[:action] == action &&
+                route.glob? && ROOT_GLOB.match?(route.path.spec.to_s)
+            end
+            return false
+          end
 
           segment = path.delete_prefix("/")
           return false if segment.empty?
@@ -136,17 +116,6 @@ module Rack
 
             value = value.to_s
             value == segment || value == path
-          end
-        end
-
-        def disable(config, collision)
-          case collision.kind
-          when :trap
-            config.disable_collision_trap_path(collision.path)
-          when :scanner
-            config.disable_collision_scanner_path(collision.path)
-          when :scanner_fullpath
-            config.disable_collision_scanner_fullpath(collision.fullpath)
           end
         end
 

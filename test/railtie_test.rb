@@ -7,6 +7,7 @@ class SessionsController < ActionController::Base; end
 module HoneypotTestRailsApp
   class Application < Rails::Application
     config.root = File.expand_path("../tmp/railtie-test-app", __dir__)
+    config.load_defaults 7.1
     config.eager_load = false
     config.secret_key_base = "test-secret-key-base"
     config.logger = Logger.new(nil)
@@ -40,7 +41,7 @@ class RailtieTest < HoneypotTestCase
       end
     RUBY
     File.write(File.join(root, "config", "initializers", "honeypot.rb"), <<~RUBY)
-      Rack::Attack::Honeypot.install!(Rails.application)
+      2.times { Rack::Attack::Honeypot.install!(Rails.application) }
     RUBY
     if HoneypotTestRailsApp::Application.initialized?
       Rack::Attack::Honeypot.install!(Rails.application)
@@ -106,7 +107,7 @@ class RailtieTest < HoneypotTestCase
     boot_test_app!
     Rack::Attack::Honeypot.configure do |config|
       config.allow_collision("/wp-login.php")
-      Rack::Attack::Honeypot::Pack.full_paths_for_collision_check.each do |fullpath|
+      Rack::Attack::Honeypot::Pack::FULL_PATHS.each do |fullpath|
         config.allow_collision_fullpath(fullpath)
       end
     end

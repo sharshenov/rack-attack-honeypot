@@ -3,20 +3,6 @@ require_relative "test_helper"
 class InstallerTest < HoneypotTestCase
   Installer = Rack::Attack::Honeypot::Installer
 
-  def stack_with(app)
-    builder = Rack::Builder.new
-    builder.use(Rack::Attack::Honeypot::Middleware)
-    builder.use(Rack::Attack)
-    builder.run(app)
-    builder.to_app
-  end
-
-  def call_stack(stack, method, path, ip)
-    env = Rack::MockRequest.env_for(path, method: method, input: String.new)
-    env["REMOTE_ADDR"] = ip
-    stack.call(env)
-  end
-
   def test_install_validates_options_before_changing_rules_or_middleware
     stack = ActionDispatch::MiddlewareStack.new
     stack.use(Rack::Attack)

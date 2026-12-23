@@ -3,6 +3,7 @@ require_relative "path"
 require_relative "pack"
 require_relative "responses"
 require_relative "builtins"
+require_relative "dry_run"
 
 module Rack
   class Attack
@@ -11,7 +12,6 @@ module Rack
         ASSET_STUB_RESPONSE = :asset_stub.freeze
         MANUAL_DISABLE = :manual
         COLLISION_DISABLE = :collision
-        MAX_LOG_VALUE_BYTES = 256
         private_constant :MANUAL_DISABLE, :COLLISION_DISABLE
 
         Trap = Data.define(:path, :response, :trigger_methods, :label) do
@@ -23,13 +23,11 @@ module Rack
         attr_reader :traps
         attr_reader :viewing_methods
         attr_reader :safe_methods
-        attr_reader :logger
-        attr_reader :on_match
         attr_reader :allow_collisions
         attr_reader :disabled_trap_paths
         attr_reader :disabled_scanner_paths
         attr_reader :disabled_scanner_fullpaths
-        attr_accessor :dry_run
+        attr_accessor :dry_run, :logger, :on_match
 
         def initialize
           @viewing_methods = %w[GET HEAD].freeze
@@ -40,15 +38,16 @@ module Rack
 
           @traps = {}
           @allow_collisions = Set.new
-          @disabled_trap_paths = {}
-          @disabled_scanner_paths = {}
-          @disabled_scanner_fullpaths = {}
+          @disabled = { trap: {}, scanner: {}, scanner_fullpath: {} }.freeze
+          @disabled_trap_paths = @disabled.fetch(:trap)
+          @disabled_scanner_paths = @disabled.fetch(:scanner)
+          @disabled_scanner_fullpaths = @disabled.fetch(:scanner_fullpath)
 
           Builtins::TRAPS.each { |path, response| add_trap(path, response: response, label: "builtin") }
         end
 
         def viewing_methods=(methods)
-          normalized = Array(methods).map { |method| normalize_configured_method(method) }.uniq.freeze
+          normalized = normalize_methods(methods)
           unless (normalized - %w[GET HEAD]).empty?
             raise ArgumentError, "viewing_methods may only include GET and HEAD"
           end
@@ -58,32 +57,21 @@ module Rack
         end
 
         def safe_methods=(methods)
-          @safe_methods = Array(methods).map { |method| normalize_configured_method(method) }.uniq.freeze
+          @safe_methods = normalize_methods(methods)
           self
         end
 
-        attr_writer :logger, :on_match
-
         def add_trap(path, response:, trigger_methods: nil, label: nil)
-          normalized = normalize_configured_path!(path)
           response_name = response.to_sym if response.respond_to?(:to_sym)
           unless response_name && Responses::SUPPORTED_RESPONSE_TYPES.include?(response_name)
             raise ArgumentError, "unknown honeypot response: #{response.inspect}"
           end
 
-          triggers = trigger_methods && Array(trigger_methods).map { |method| normalize_configured_method(method) }.uniq.freeze
-          trap = Trap.new(normalized, response_name, triggers, label && label.to_s.freeze).freeze
-          @traps[normalized] = trap
-          @disabled_trap_paths.delete(normalized)
-          trap
+          register_trap(path, response_name, trigger_methods, label)
         end
 
         def add_asset_stub(path, label: nil)
-          normalized = normalize_configured_path!(path)
-          trap = Trap.new(normalized, ASSET_STUB_RESPONSE, nil, label && label.to_s.freeze).freeze
-          @traps[normalized] = trap
-          @disabled_trap_paths.delete(normalized)
-          trap
+          register_trap(path, ASSET_STUB_RESPONSE, nil, label)
         end
 
         def add_builtin_asset_stubs!
@@ -106,22 +94,32 @@ module Rack
           self
         end
 
-        def manually_disabled_trap_path?(path)
-          @disabled_trap_paths[normalize_configured_path!(path)] == MANUAL_DISABLE
+        # Recheck previous collisions; only explicit disables survive a successful scan.
+        def each_collision_target
+          @traps.each_key do |path|
+            yield :trap, path, nil unless @disabled_trap_paths[path] == MANUAL_DISABLE
+          end
+          Pack::EXACT_PATHS.each do |path|
+            yield :scanner, path, nil unless @disabled_scanner_paths[path] == MANUAL_DISABLE
+          end
+          Pack::QUERIES_BY_PATH.each do |path, queries|
+            next if @disabled_scanner_paths[path] == MANUAL_DISABLE
+
+            queries.each_value do |fullpath|
+              yield :scanner_fullpath, path, fullpath unless @disabled_scanner_fullpaths[fullpath] == MANUAL_DISABLE
+            end
+          end
         end
 
-        def manually_disabled_scanner_path?(path)
-          @disabled_scanner_paths[normalize_configured_path!(path)] == MANUAL_DISABLE
-        end
-
-        def manually_disabled_scanner_fullpath?(fullpath)
-          @disabled_scanner_fullpaths[normalize_configured_fullpath!(fullpath)] == MANUAL_DISABLE
+        def replace_collision_disables!(collisions)
+          reset_collision_disables!
+          collisions.each do |collision|
+            @disabled.fetch(collision.kind)[collision.fullpath || collision.path] ||= COLLISION_DISABLE
+          end
         end
 
         def reset_collision_disables!
-          @disabled_trap_paths.delete_if { |_path, source| source == COLLISION_DISABLE }
-          @disabled_scanner_paths.delete_if { |_path, source| source == COLLISION_DISABLE }
-          @disabled_scanner_fullpaths.delete_if { |_path, source| source == COLLISION_DISABLE }
+          @disabled.each_value { |paths| paths.delete_if { |_path, source| source == COLLISION_DISABLE } }
           self
         end
 
@@ -140,36 +138,12 @@ module Rack
           self
         end
 
-        def disable_collision_trap_path(path)
-          @disabled_trap_paths[normalize_configured_path!(path)] ||= COLLISION_DISABLE
-          self
-        end
-
-        def disable_collision_scanner_path(path)
-          @disabled_scanner_paths[normalize_configured_path!(path)] ||= COLLISION_DISABLE
-          self
-        end
-
-        def disable_collision_scanner_fullpath(fullpath)
-          @disabled_scanner_fullpaths[normalize_configured_fullpath!(fullpath)] ||= COLLISION_DISABLE
-          self
-        end
-
         def active_trap(path)
           active_trap_normalized(Path.normalize(path))
         end
 
-        def active_trap_for_request(request)
-          active_trap_normalized(Path.request_path(request))
-        end
-
         def page_trap(request)
-          trap = active_trap_for_request(request)
-          return nil unless trap
-
-          env = Path.request_env(request)
-          method = Path.request_method(request)
-          @viewing_methods.include?(method) && !Path.body_indicator?(env) ? trap : nil
+          trap_for(request, :page)
         end
 
         def trap_page?(request)
@@ -177,12 +151,7 @@ module Rack
         end
 
         def trap_interaction(request)
-          trap = active_trap_for_request(request)
-          return nil unless trap
-
-          env = Path.request_env(request)
-          method = Path.request_method(request)
-          trap_triggers?(trap, method, env) ? trap : nil
+          trap_for(request, :interaction)
         end
 
         def trap?(request)
@@ -194,22 +163,28 @@ module Rack
           path = Path.request_path(request, env)
           return false if @disabled_scanner_paths.key?(path)
 
-          matched = Pack.exact_path?(path) ? path : nil
-          unless matched
-            query = Path.request_query(request, env)
-            if !query.empty? && path.bytesize + 1 + query.bytesize <= Pack::MAX_FULL_PATH_BYTES
-              fullpath = path.b + "?" + query
-              if Pack.full_path?(fullpath) && !@disabled_scanner_fullpaths.key?(fullpath)
-                matched = fullpath
-              end
-            end
-          end
+          matched = Pack.match(path, env)
           return false unless matched
+          return false if matched != path && @disabled_scanner_fullpaths.key?(matched)
+          return true unless @dry_run
 
-          handle_match(request, matched)
+          DryRun.log_match(request, matched, logger: @logger, on_match: @on_match)
+          false
         end
 
         private
+
+        def register_trap(path, response, trigger_methods, label)
+          normalized = normalize_configured_path!(path)
+          triggers = normalize_methods(trigger_methods) if trigger_methods
+          trap = Trap.new(normalized, response, triggers, label && label.to_s.freeze)
+          @disabled_trap_paths.delete(normalized)
+          @traps[normalized] = trap
+        end
+
+        def normalize_methods(methods)
+          Array(methods).map { |method| normalize_configured_method(method) }.uniq.freeze
+        end
 
         def normalize_configured_path!(path)
           raise ArgumentError, "path must be a String" unless path.is_a?(String)
@@ -262,7 +237,7 @@ module Rack
             raise ArgumentError, "invalid method"
           end
 
-          normalized
+          normalized.freeze
         end
 
         def active_trap_normalized(normalized)
@@ -271,51 +246,22 @@ module Rack
           @traps[normalized]
         end
 
-        def trap_triggers?(trap, method, env)
-          if trap.trigger_methods
-            return true if trap.trigger_methods.include?(method)
-            return @viewing_methods.include?(method) && Path.body_indicator?(env)
-          end
+        def trap_for(request, kind)
+          env = Path.request_env(request)
+          trap = active_trap_normalized(Path.request_path(request, env))
+          return unless trap
 
+          trap if classify(trap, Path.request_method(request), env) == kind
+        end
+
+        def classify(trap, method, env)
           if @viewing_methods.include?(method)
-            Path.body_indicator?(env)
-          elsif @safe_methods.include?(method)
-            false
-          else
-            true
+            return Path.body_indicator?(env) ? :interaction : :page
           end
-        end
 
-        def handle_match(request, target)
-          return true unless @dry_run
-
-          log_match(request, target)
-          false
-        end
-
-        def log_match(request, target)
-          ip = Path.request_ip(request)
-          sanitized_ip = ip && sanitize_log_value(ip)
-          sanitized_target = sanitize_log_value(target)
-          message = "[rack-attack-honeypot] dry-run scanner match path=#{sanitized_target}"
-          message += " ip=#{sanitized_ip}" if sanitized_ip
-          @logger&.info(message)
-          @on_match&.call(kind: "scanner", path: sanitized_target, ip: sanitized_ip)
-        end
-
-        def sanitize_log_value(value)
-          text = value.is_a?(String) ? value : value.to_s
-          truncated = text.bytesize > MAX_LOG_VALUE_BYTES
-          bytes = (truncated ? text.byteslice(0, MAX_LOG_VALUE_BYTES) : text).b
-          escaped = bytes.each_byte.map do |byte|
-            if byte >= 0x20 && byte <= 0x7e
-              byte.chr
-            else
-              format("\\x%02X", byte)
-            end
-          end.join
-          escaped << "...[truncated]" if truncated
-          escaped
+          triggers = trap.trigger_methods
+          interaction = triggers ? triggers.include?(method) : !@safe_methods.include?(method)
+          interaction ? :interaction : :pass
         end
       end
     end

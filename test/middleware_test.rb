@@ -60,7 +60,7 @@ class MiddlewareTest < HoneypotTestCase
     assert_includes html, "synthetic8f3a2c1d9b4e"
     assert_includes html, "a9f3c7d2e8b14650c2d7e4f1a6b8390d"
     assert_includes html, "phpMyAdmin 4.8.1"
-    assert_includes html, 'PMA_VERSION:"4.8.1"'
+    assert_includes html, '<meta name="generator" content="phpMyAdmin 4.8.1">'
     assert_includes html, "Welcome to phpMyAdmin"
     assert_includes html, "js/vendor/jquery/jquery.min.js?v=4.8.1"
   end

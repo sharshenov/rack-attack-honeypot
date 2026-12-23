@@ -4,7 +4,11 @@ module Rack
   class Attack
     module Honeypot
       module Responses
-        Response = Data.define(:status, :headers, :body)
+        Response = Data.define(:status, :headers, :body) do
+          def to_rack(request)
+            [status, headers.dup, Path.request_method(request) == "HEAD" ? EMPTY_BODY : body]
+          end
+        end
 
         EMPTY_BODY = [].freeze
         ROBOTS_TAG = "noindex, nofollow, noarchive".freeze
@@ -18,12 +22,12 @@ module Rack
         HTML_NO_FORM_CSP = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'".freeze
         HTML_BASE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'".freeze
 
-        BODIES_DIR = File.expand_path("bodies", __dir__).freeze
+        BODIES_DIR = ::File.expand_path("bodies", __dir__).freeze
 
         module_function
 
         def read_body(name)
-          File.read(File.join(BODIES_DIR, name), encoding: Encoding::UTF_8).freeze
+          ::File.read(::File.join(BODIES_DIR, name), encoding: Encoding::UTF_8).freeze
         end
 
         def freeze_string(value)
@@ -177,23 +181,19 @@ module Rack
 
         STUB_RESPONSE = freeze_response(204, base_headers, EMPTY_BODY).freeze
 
-        Definition = Data.define(:get, :post)
+        Definition = Data.define(:get, :post, :variant)
 
-        def definition(get_response, post_response = :forbidden)
-          get_selector = get_response.is_a?(Symbol) ? ->(_query) { get_response } : get_response
-          post_selector = post_response.is_a?(Symbol) ? -> { post_response } : post_response
-          Definition.new(get_selector, post_selector).freeze
+        def definition(get, post = :forbidden, &variant)
+          Definition.new(STATIC_RESPONSES.fetch(get), STATIC_RESPONSES.fetch(post), variant)
         end
 
         DEFINITIONS = {
-          wp_login: definition(
-            ->(query) { Path.query_value(query, "action") == "lostpassword" ? :wp_login_lostpassword : :wp_login },
-            :wp_login_error
-          ),
-          xmlrpc: definition(
-            ->(query) { Path.query_has_key?(query, "rsd") ? :xmlrpc_rsd : :xmlrpc_405 },
-            :xmlrpc_fault
-          ),
+          wp_login: definition(:wp_login, :wp_login_error) { |query|
+            STATIC_RESPONSES.fetch(:wp_login_lostpassword) if Path.query_value(query, "action") == "lostpassword"
+          },
+          xmlrpc: definition(:xmlrpc_405, :xmlrpc_fault) { |query|
+            STATIC_RESPONSES.fetch(:xmlrpc_rsd) if Path.query_has_key?(query, "rsd")
+          },
           generic_admin: definition(:generic_admin, :generic_admin_error),
           phpmyadmin_login: definition(:phpmyadmin_login, :phpmyadmin_login_error),
           phpmyadmin_setup: definition(:phpmyadmin_setup, :phpmyadmin_setup),
@@ -217,22 +217,16 @@ module Rack
         SUPPORTED_RESPONSE_TYPES = DEFINITIONS.keys.freeze
 
         def response_for(trap, env)
-          return nil if trap.stub?
+          return STUB_RESPONSE if trap.stub?
 
-          query = Path.request_query(nil, env)
-          selector = DEFINITIONS.fetch(trap.response)
-          STATIC_RESPONSES.fetch(selector.get.call(query))
-        end
-
-        def stub_response
-          STUB_RESPONSE
+          definition = DEFINITIONS.fetch(trap.response)
+          definition.variant&.call(Path.request_query(env)) || definition.get
         end
 
         def post_response(trap)
           return nil if trap.stub?
 
-          selector = DEFINITIONS.fetch(trap.response)
-          STATIC_RESPONSES.fetch(selector.post.call)
+          DEFINITIONS.fetch(trap.response).post
         end
       end
     end

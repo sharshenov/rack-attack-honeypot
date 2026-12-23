@@ -6,13 +6,7 @@
 <link rel='stylesheet' href='/wp-admin/load-styles.php?c=0&amp;dir=ltr&amp;load%5B%5D=dashicons,buttons,forms,l10n,login&amp;ver=4.9.8' type='text/css' media='all' />
 <meta name="robots" content="noindex, nofollow, noarchive">
 	<meta name="viewport" content="width=device-width" />
-	<script type="text/javascript">
-addLoadEvent = function(func){if(typeof jQuery!="undefined")jQuery(document).ready(func);else if(typeof wpOnload!='function'){wpOnload=func;}else{var oldonload=wpOnload;wpOnload=function(){oldonload();func();}}};
-function s(id,pos){g(id).left=pos+'px';}
-function g(id){return document.getElementById(id).style;}
-function shake(id,a,d){c=a.shift();s(id,c);if(a.length>0){setTimeout(function(){shake(id,a,d);},d);}else{try{g(id).position='static';wp_attempt_focus();}catch(e){}}}
-addLoadEvent(function(){ var p=new Array(15,30,15,0,-15,-30,-15,0);p=p.concat(p.concat(p));var i=document.forms[0].id;g(i).position='relative';shake(i,p,20);});
-</script>
+
 	  <meta name="generator" content="WordPress 4.9.8">
 <style>
 *{box-sizing:border-box}
@@ -57,21 +51,7 @@ label{display:block;font-weight:600;margin:12px 0 4px;font-size:13px}
 	<a href="/wp-login.php?action=lostpassword">Lost your password?</a>
 </p>
 
-<script type="text/javascript">
-function wp_attempt_focus(){
-setTimeout( function(){ try{
-d = document.getElementById('user_login');
-if( d.value != '' )
-d.value = '';
-d.focus();
-d.select();
-} catch(e){}
-}, 200);
-}
 
-wp_attempt_focus();
-if(typeof wpOnload=='function')wpOnload();
-</script>
 
 	<p id="backtoblog"><a href="/">&larr; Back to Example</a></p>
 

@@ -235,7 +235,12 @@ module Rack
           /?rest_route=/wp/v2/settings
         ]).freeze
         FULL_PATHS = Set.new(FULL_PATH_LIST).freeze
-        MAX_FULL_PATH_BYTES = FULL_PATH_LIST.map(&:bytesize).max
+        # Keep the canonical fullpath as the value: requests only look up raw
+        # bytes, and preflight can enumerate the same targets without parsing.
+        QUERIES_BY_PATH = FULL_PATHS.each_with_object({}) do |fullpath, paths|
+          path, query = fullpath.split("?", 2)
+          (paths[path] ||= {})[query.b] = fullpath
+        end.transform_values(&:freeze).freeze
 
         PROVENANCE = {
           "SecLists" => {
@@ -258,22 +263,10 @@ module Rack
           }.freeze
         }.freeze
 
-        def exact_path?(normalized_path)
-          EXACT_PATHS.include?(normalized_path)
-        end
-
-        def full_path?(normalized_fullpath)
-          return false if normalized_fullpath.bytesize > MAX_FULL_PATH_BYTES
-
-          FULL_PATHS.include?(normalized_fullpath)
-        end
-
-        def exact_paths_for_collision_check
-          EXACT_PATHS.to_a.freeze
-        end
-
-        def full_paths_for_collision_check
-          FULL_PATHS.to_a.freeze
+        def match(path, env)
+          return path if EXACT_PATHS.include?(path)
+          queries = QUERIES_BY_PATH[path]
+          queries[Path.request_query(env)] if queries
         end
       end
     end

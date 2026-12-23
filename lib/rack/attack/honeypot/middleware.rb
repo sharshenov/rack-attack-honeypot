@@ -16,19 +16,7 @@ module Rack
           trap = config.page_trap(env)
           return @app.call(env) unless trap
 
-          return materialize(Responses.stub_response) if trap.stub?
-
-          method = Path.request_method(env)
-          response = Responses.response_for(trap, env)
-          materialize(response, head: method == "HEAD")
-        end
-
-        private
-
-        def materialize(response, head: false)
-          headers = response.headers.dup
-          body = head ? Responses::EMPTY_BODY : response.body
-          [response.status, headers, body]
+          Responses.response_for(trap, env).to_rack(env)
         end
       end
     end
