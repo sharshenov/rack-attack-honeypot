@@ -1,3 +1,4 @@
+require "rack/mock"
 require_relative "config"
 
 module Rack
@@ -16,6 +17,8 @@ module Rack
         def check!(config, app: nil, routes: nil, public_path: nil, logger: nil)
           routes ||= app.routes if app && app.respond_to?(:routes)
           routes ||= rails_routes if routes.nil?
+          # Rails 8's LazyRouteSet defers route loading until a route-set method runs.
+          routes.routes if routes && routes.respond_to?(:routes)
 
           root = public_path || app_public_path(app) || rails_public_path
           checked = 0
@@ -28,14 +31,12 @@ module Rack
             detail = if root && public_collision?(root, path)
               "public file exists"
             elsif routes
-              route_collision_detail(routes, path)
+              route_collision_detail(routes, path, config.allowed_collision_routes)
             end
             collisions << Collision.new(kind, path, detail) if detail
           end
 
-          config.replace_collision_disables!(collisions)
-          warn_collisions(config, collisions, logger)
-
+          warn_collisions(collisions, logger)
           Result.new(collisions.freeze, checked)
         end
 
@@ -50,81 +51,46 @@ module Rack
           ::File.exist?(candidate)
         end
 
-        def route_collision_detail(routes, path)
+        def route_collision_detail(routes, path, allowed_routes)
           RECOGNITION_METHODS.each do |method|
-            begin
-              params = routes.recognize_path(path, { method: method })
-            rescue StandardError => error
-              if no_route_error?(error)
-                next
-              elsif route_match_error?(error)
-                return "route matched (#{method})"
-              end
-
-              raise
-            end
-
-            next if params.nil?
-            next if explicit_not_found_route?(routes, params, path, method)
-
-            return "route matched (#{method})"
+            return "route matched (#{method})" if route_matches?(routes, path, method, allowed_routes)
           end
           nil
         end
 
-        def routing_error?(error)
-          error.class.name.to_s.end_with?("RoutingError")
-        end
-        private_class_method :routing_error?
+        def route_matches?(routes, path, method, allowed_routes)
+          request = ActionDispatch::Request.new(Rack::MockRequest.env_for(path, method: method))
+          matched = false
+          routes.router.recognize(request) do |route, params|
+            next if benign_route?(route, params, allowed_routes)
 
-        def no_route_error?(error)
-          routing_error?(error) && !route_match_error?(error)
-        end
-        private_class_method :no_route_error?
-
-        def route_match_error?(error)
-          return false unless routing_error?(error)
-
-          message = error.message.to_s
-          message.match?(/\A\s*a route matches\b/i) || message.match?(/missing controller/i)
-        end
-        private_class_method :route_match_error?
-
-        def explicit_not_found_route?(routes, params, path, method)
-          return false unless params.respond_to?(:to_hash)
-
-          hash = params.to_hash
-          action = hash[:action] || hash["action"]
-          return false unless action.to_s.match?(NOT_FOUND_ACTIONS)
-
-          # Rails splits formats and decodes captures. Inspect the actual route
-          # instead of trying to reconstruct the original path from parameters.
-          if defined?(ActionDispatch::Routing::RouteSet) && routes.is_a?(ActionDispatch::Routing::RouteSet)
-            request = ActionDispatch::Request.new(Rack::MockRequest.env_for(path, method: method))
-            routes.router.recognize(request) do |route, candidate|
-              return candidate[:controller] == hash[:controller] && candidate[:action] == action &&
-                route.glob? && ROOT_GLOB.match?(route.path.spec.to_s)
-            end
-            return false
+            matched = true
           end
-
-          segment = path.delete_prefix("/")
-          return false if segment.empty?
-
-          hash.any? do |key, value|
-            next false if %w[controller action].include?(key.to_s)
-
-            value = value.to_s
-            value == segment || value == path
-          end
+          matched
+        rescue ArgumentError, URI::InvalidURIError, Encoding::CompatibilityError
+          true
         end
 
-        def warn_collisions(config, collisions, logger)
+        def benign_route?(route, params, allowed_routes)
+          action = params[:action] || params["action"]
+          controller = params[:controller] || params["controller"]
+          return true if explicit_not_found_route?(route, action)
+
+          allowed_routes.include?("#{controller}##{action}")
+        end
+
+        def explicit_not_found_route?(route, action)
+          route.glob? &&
+            NOT_FOUND_ACTIONS.match?(action.to_s) &&
+            ROOT_GLOB.match?(route.path.spec.to_s)
+        end
+
+        def warn_collisions(collisions, logger)
           return if collisions.empty?
 
-          target = logger || config.logger || rails_logger
+          target = logger || rails_logger
           collisions.each do |collision|
-            message = "[rack-attack-honeypot] disabled #{collision.kind} #{collision.path} (#{collision.detail})"
+            message = "[rack-attack-honeypot] collision: #{collision.kind} #{collision.path} (#{collision.detail})"
             if target && target.respond_to?(:warn)
               target.warn(message)
             else

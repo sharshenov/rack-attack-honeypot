@@ -138,6 +138,7 @@ module Rack
             start = separator + 1
           end
         end
+        private_class_method :each_query_part
 
         def bounded_query(query)
           return EMPTY_QUERY if query.nil?

@@ -208,19 +208,6 @@ class MiddlewareTest < HoneypotTestCase
     assert_includes response[2].join, "Log In"
   end
 
-  def test_middleware_does_not_log_credentials_or_query_values
-    logger = StringLogger.new
-    Rack::Attack::Honeypot.configure do |config|
-      config.logger = logger
-      config.on_match = ->(match) { logger.info(match.inspect) }
-    end
-
-    response = call_direct("/wp-login.php?log=admin&pwd=hunter2")
-    assert_equal 200, response[0]
-    refute_includes response[2].join, "hunter2"
-    assert_empty logger.messages
-  end
-
   def test_asset_stub_returns_204_without_body_or_length
     Rack::Attack::Honeypot.configure do |config|
       config.add_asset_stub("/wp-content/themes/twentytwenty/style.css")

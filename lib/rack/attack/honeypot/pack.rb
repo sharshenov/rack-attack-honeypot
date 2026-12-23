@@ -9,11 +9,7 @@ module Rack
       module Pack
         module_function
 
-        def normalize_paths(paths)
-          paths.map { |path| Path.normalize(path) }.freeze
-        end
-
-        EXACT_PATH_LIST = normalize_paths(%w[
+        EXACT_PATHS = Set.new(%w[
           /.env
           /.env.local
           /.env.production
@@ -213,30 +209,7 @@ module Rack
           /Procfile
           /buildspec.yml
           /appspec.yml
-        ]).freeze
-
-        EXACT_PATHS = Set.new(EXACT_PATH_LIST).freeze
-
-        PROVENANCE = {
-          "SecLists" => {
-            license: "MIT",
-            url: "https://github.com/danielmiessler/SecLists",
-            usage: "bounded recall input for common PHP/web scanner paths"
-          }.freeze,
-          "projectdiscovery/nuclei-templates" => {
-            license: "MIT",
-            url: "https://github.com/projectdiscovery/nuclei-templates",
-            usage: "PHP-stack paths reviewed for scanner probes"
-          }.freeze,
-          "Oxyconit/url_ban_list" => {
-            license: "MIT",
-            url: "https://github.com/Oxyconit/url_ban_list",
-            usage: "URL ban-list scanner path observations"
-          }.freeze,
-          "fleet log review" => {
-            usage: "observed route-plausible exposure probes"
-          }.freeze
-        }.freeze
+        ].map { |path| Path.normalize(path) }).freeze
 
         def match(path)
           path if EXACT_PATHS.include?(path)

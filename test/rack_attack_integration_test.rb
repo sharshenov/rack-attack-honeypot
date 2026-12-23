@@ -237,29 +237,16 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
   end
 
-  def test_scanner_rule_is_opt_in_and_dry_run_logs_without_banning_then_bans_when_live
-    logger = StringLogger.new
-    Rack::Attack::Honeypot.configure do |config|
-      config.logger = logger
-      config.dry_run = true
-    end
+  def test_scanner_rule_is_opt_in_and_bans_on_first_hit
     install_rules
     install_scanner_rule
     app = CapturingApp.new
     stack = stack_with(app)
-    ip = "203.0.113.32"
-
-    dry = call_stack(stack, "GET", "/wp-config.php", ip)
-    assert_equal 200, dry[0]
-    assert_equal [["GET", "/wp-config.php"]], app.calls
-    assert_includes logger.to_s, "dry-run scanner match path=/wp-config.php"
-    refute_includes logger.to_s, "ip="
-
-    Rack::Attack::Honeypot.configure { |config| config.dry_run = false }
     live_ip = "203.0.113.33"
+
     live = call_stack(stack, "GET", "/wp-config.php", live_ip)
     assert_equal 403, live[0]
-    assert_equal [["GET", "/wp-config.php"]], app.calls
+    assert_empty app.calls
 
     follow_up = call_stack(stack, "GET", "/real-page", live_ip)
     assert_equal 403, follow_up[0]

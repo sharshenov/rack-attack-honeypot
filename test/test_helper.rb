@@ -72,6 +72,10 @@ class HoneypotTestCase < Minitest::Test
     middleware.call(request_env)
   end
 
+  def trap_page?(request)
+    !Rack::Attack::Honeypot.configuration.page_trap(request).nil?
+  end
+
   def request_for(method, path, query: "", env: {})
     path_info, query_string = path.split("?", 2)
     base = {

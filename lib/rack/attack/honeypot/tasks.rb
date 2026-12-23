@@ -1,10 +1,9 @@
-namespace :rack_attack_honeypot do
-  desc "Check honeypot trap and scanner targets against routes and public files"
+namespace :honeypot do
+  desc "Check honeypot targets against routes and public files"
   task check_collisions: :environment do
-    config = Rack::Attack::Honeypot.configuration
     result = Rack::Attack::Honeypot.check_route_collisions!(
       app: Rails.application,
-      logger: config.logger || Rails.logger
+      logger: Rails.logger
     )
 
     if result.collisions.empty?

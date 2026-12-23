@@ -16,9 +16,10 @@ product, path and pack checks are secondary.
 - Do not cache attacker-derived data in env, globals, class variables, or
   growing collections. Prefer cheap bounded stateless work over retained state.
 - Bound and validate before converting attacker data: query strings must be
-  capped before binary copies. IP extraction, ban keys, and blocking belong to
-  Rack::Attack/application rules; do not add forwarded-header parsing or IP
-  helpers to the gem. Dry-run callbacks carry sanitized bounded path data only.
+  capped before binary copies. IP extraction, ban keys, blocking, cache stores,
+  and trusted proxy settings belong to Rack::Attack/application rules; do not add
+  forwarded-header parsing, IP helpers, or scanner logging/dry-run hooks to the
+  gem.
 - Keep path normalization minimal: slash shape only, percent escapes left
   literal. Do not reintroduce Rails/Journey path emulation or percent-decoding.
   Trap paths reject percent escapes; scanner paths list both percent-escape
@@ -34,8 +35,9 @@ product, path and pack checks are secondary.
 - Never read, parse, store, or log request bodies or credentials. Responses
   contain only static frozen content; do not interpolate request data.
 - No sleeps, tarpits, or blocking work in request workers.
-- Route collision checks distinguish no-route misses from matched routes with
-  missing controllers, and never run at Rails boot.
+- Route collision checks are report-only, target Rails route sets directly,
+  skip explicit root not-found globs, honor manual disables and collision
+  allowances, and never run at Rails boot.
 - Configuration must reject NUL/internal sentinel paths, non-ASCII-compatible
   paths, percent-containing trap paths, and oversized or reserved methods so
   fail-closed sentinels cannot match user configuration.
@@ -58,7 +60,7 @@ The scanner rule is opt-in for application-owned Rack::Attack rules and is not
 installed by `install!`. The Railtie only supplies the collision rake task. Do
 not add automatic install hooks, parallel install APIs, or duplicate rule
 definitions in documentation and tests. Route collision checks stay CI/deploy
-only.
+only and expose one gem rake task, `honeypot:check_collisions`.
 
 ## Verification expectations
 

@@ -81,8 +81,6 @@ class RailtieTest < HoneypotTestCase
     ], Rack::Attack.configuration.blocklists.keys
     responder = Rack::Attack.blocklisted_responder
     assert_kind_of Rack::Attack::Honeypot::Responder::Chain, responder
-    assert_same HoneypotTestRailsApp::Application.config.logger,
-      Rack::Attack::Honeypot.configuration.logger
     assert Rack::Attack::Honeypot.configuration.active_trap("/wp-login.php")
   end
 
@@ -92,7 +90,7 @@ class RailtieTest < HoneypotTestCase
     with_collision_rake_task do
       _stdout, stderr = capture_io do
         error = assert_raises(SystemExit) do
-          Rake::Task["rack_attack_honeypot:check_collisions"].invoke
+          Rake::Task["honeypot:check_collisions"].invoke
         end
         assert_equal 1, error.status
       end
@@ -110,7 +108,7 @@ class RailtieTest < HoneypotTestCase
 
     with_collision_rake_task do
       stdout, stderr = capture_io do
-        Rake::Task["rack_attack_honeypot:check_collisions"].invoke
+        Rake::Task["honeypot:check_collisions"].invoke
       end
 
       assert_includes stdout, "no collisions"

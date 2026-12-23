@@ -3,16 +3,11 @@ require_relative "path"
 require_relative "pack"
 require_relative "responses"
 require_relative "builtins"
-require_relative "dry_run"
 
 module Rack
   class Attack
     module Honeypot
       class Config
-        MANUAL_DISABLE = :manual
-        COLLISION_DISABLE = :collision
-        private_constant :MANUAL_DISABLE, :COLLISION_DISABLE
-
         Trap = Data.define(:path, :response, :trigger_methods) do
           def stub?
             response.nil?
@@ -23,21 +18,19 @@ module Rack
         attr_reader :viewing_methods
         attr_reader :safe_methods
         attr_reader :allow_collisions
+        attr_reader :allowed_collision_routes
         attr_reader :disabled_trap_paths
         attr_reader :disabled_scanner_paths
-        attr_accessor :dry_run, :logger, :on_match
 
         def initialize
           @viewing_methods = %w[GET HEAD].freeze
           @safe_methods = %w[OPTIONS].freeze
-          @dry_run = false
-          @logger = nil
-          @on_match = nil
 
           @traps = {}
           @allow_collisions = Set.new
-          @disabled_trap_paths = {}
-          @disabled_scanner_paths = {}
+          @allowed_collision_routes = Set.new
+          @disabled_trap_paths = Set.new
+          @disabled_scanner_paths = Set.new
 
           Builtins::TRAPS.each { |path, response| add_trap(path, response: response) }
         end
@@ -72,7 +65,7 @@ module Rack
 
         def add_builtin_asset_stubs!
           Builtins::ASSET_STUBS.each do |path|
-            next if @disabled_trap_paths.key?(path)
+            next if @disabled_trap_paths.include?(path)
             next if @traps.key?(path)
 
             add_asset_stub(path)
@@ -85,38 +78,32 @@ module Rack
           self
         end
 
-        # Recheck previous collisions; only explicit disables survive a successful scan.
-        def each_collision_target
-          @traps.each_key do |path|
-            yield :trap, path unless @disabled_trap_paths[path] == MANUAL_DISABLE
+        def allow_collision_route(route)
+          parts = route.to_s.split("#")
+          unless parts.length == 2 && !parts[0].empty? && !parts[1].empty?
+            raise ArgumentError, "route must be controller#action"
           end
-          Pack::EXACT_PATHS.each do |path|
-            yield :scanner, path unless @disabled_scanner_paths[path] == MANUAL_DISABLE
-          end
-        end
 
-        def replace_collision_disables!(collisions)
-          reset_collision_disables!
-          collisions.each do |collision|
-            paths = collision.kind == :trap ? @disabled_trap_paths : @disabled_scanner_paths
-            paths[collision.path] ||= COLLISION_DISABLE
-          end
-        end
-
-        def reset_collision_disables!
-          [@disabled_trap_paths, @disabled_scanner_paths].each do |paths|
-            paths.delete_if { |_path, source| source == COLLISION_DISABLE }
-          end
+          @allowed_collision_routes.add(parts.join("#").freeze)
           self
         end
 
+        def each_collision_target
+          @traps.each_key do |path|
+            yield :trap, path unless @disabled_trap_paths.include?(path)
+          end
+          Pack::EXACT_PATHS.each do |path|
+            yield :scanner, path unless @disabled_scanner_paths.include?(path)
+          end
+        end
+
         def disable_trap_path(path)
-          @disabled_trap_paths[normalize_configured_path!(path)] = MANUAL_DISABLE
+          @disabled_trap_paths.add(normalize_configured_path!(path))
           self
         end
 
         def disable_scanner_path(path)
-          @disabled_scanner_paths[normalize_configured_path!(path)] = MANUAL_DISABLE
+          @disabled_scanner_paths.add(normalize_configured_path!(path))
           self
         end
 
@@ -132,10 +119,6 @@ module Rack
           return unless trap
 
           trap unless Path.body_indicator?(env)
-        end
-
-        def trap_page?(request)
-          !page_trap(request).nil?
         end
 
         def trap_interaction(request)
@@ -160,13 +143,9 @@ module Rack
 
         def known_scanner_path?(request)
           path = Path.request_path(request)
-          return false if @disabled_scanner_paths.key?(path)
+          return false if @disabled_scanner_paths.include?(path)
           return false if active_trap_normalized(path)
-          return false unless Pack.match(path)
-          return true unless @dry_run
-
-          DryRun.log_match(path, logger: @logger, on_match: @on_match)
-          false
+          !Pack.match(path).nil?
         end
 
         private
@@ -222,7 +201,7 @@ module Rack
         end
 
         def active_trap_normalized(normalized)
-          return nil if @disabled_trap_paths.key?(normalized)
+          return nil if @disabled_trap_paths.include?(normalized)
 
           @traps[normalized]
         end

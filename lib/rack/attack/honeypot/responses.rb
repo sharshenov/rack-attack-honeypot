@@ -181,19 +181,27 @@ module Rack
 
         STUB_RESPONSE = freeze_response(204, base_headers, EMPTY_BODY).freeze
 
-        Definition = Data.define(:get, :post, :variant)
+        Definition = Data.define(:get, :post, :variant_key, :variant_value, :variant)
 
-        def definition(get, post = :forbidden, &variant)
-          Definition.new(STATIC_RESPONSES.fetch(get), STATIC_RESPONSES.fetch(post), variant)
+        def definition(get, post = :forbidden, variant_key: nil, variant_value: nil, variant: nil)
+          Definition.new(
+            STATIC_RESPONSES.fetch(get),
+            STATIC_RESPONSES.fetch(post),
+            variant_key,
+            variant_value,
+            variant && STATIC_RESPONSES.fetch(variant)
+          )
         end
 
         DEFINITIONS = {
-          wp_login: definition(:wp_login, :wp_login_error) { |query|
-            STATIC_RESPONSES.fetch(:wp_login_lostpassword) if Path.query_value(query, "action") == "lostpassword"
-          },
-          xmlrpc: definition(:xmlrpc_405, :xmlrpc_fault) { |query|
-            STATIC_RESPONSES.fetch(:xmlrpc_rsd) if Path.query_has_key?(query, "rsd")
-          },
+          wp_login: definition(
+            :wp_login,
+            :wp_login_error,
+            variant_key: "action".freeze,
+            variant_value: "lostpassword".freeze,
+            variant: :wp_login_lostpassword
+          ),
+          xmlrpc: definition(:xmlrpc_405, :xmlrpc_fault, variant_key: "rsd".freeze, variant: :xmlrpc_rsd),
           generic_admin: definition(:generic_admin, :generic_admin_error),
           phpmyadmin_login: definition(:phpmyadmin_login, :phpmyadmin_login_error),
           phpmyadmin_setup: definition(:phpmyadmin_setup, :phpmyadmin_setup),
@@ -220,7 +228,17 @@ module Rack
           return STUB_RESPONSE if trap.stub?
 
           definition = DEFINITIONS.fetch(trap.response)
-          definition.variant&.call(Path.request_query(env)) || definition.get
+          if definition.variant
+            query = Path.request_query(env)
+            matched = if definition.variant_value
+              Path.query_value(query, definition.variant_key) == definition.variant_value
+            else
+              Path.query_has_key?(query, definition.variant_key)
+            end
+            return definition.variant if matched
+          end
+
+          definition.get
         end
 
         def post_response(trap)

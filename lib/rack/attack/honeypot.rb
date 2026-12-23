@@ -27,10 +27,6 @@ module Rack
           @configuration = Config.new
         end
 
-        def trap_page?(request)
-          configuration.trap_page?(request)
-        end
-
         def trap?(request)
           configuration.trap?(request)
         end

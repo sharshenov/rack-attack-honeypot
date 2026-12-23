@@ -1,4 +1,3 @@
-require_relative "path"
 require_relative "responder"
 
 module Rack
@@ -24,7 +23,6 @@ module Rack
           end
 
           install_middleware!(app) if app
-          install_app_logger!(app) if app
           ::Rack::Attack::Honeypot.configuration.add_builtin_asset_stubs!
           install_trap_rule(ban_findtime, ban_bantime)
           install_responder! if responder
@@ -61,18 +59,6 @@ module Rack
         end
         private_class_method :middleware_target
 
-        def install_app_logger!(app)
-          config = ::Rack::Attack::Honeypot.configuration
-          return if config.logger
-          return unless app.respond_to?(:config)
-
-          app_config = app.config
-          return unless app_config.respond_to?(:logger)
-
-          config.logger = app_config.logger if app_config.logger
-        end
-        private_class_method :install_app_logger!
-
         def install_trap_rule(findtime, bantime)
           ::Rack::Attack.blocklist(TRAP_RULE_NAME) do |request|
             ::Rack::Attack::Fail2Ban.filter(
@@ -92,7 +78,10 @@ module Rack
         private_class_method :install_responder!
 
         def positive_period?(value)
-          value.is_a?(Numeric) && value.real? && value.to_f.finite? && value.to_f > 0
+          return false unless value.is_a?(Numeric) && value.real?
+
+          float = value.to_f
+          float.finite? && float > 0
         rescue StandardError
           false
         end

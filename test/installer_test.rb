@@ -52,22 +52,6 @@ class InstallerTest < HoneypotTestCase
     assert_equal [Installer::TRAP_RULE_NAME], Rack::Attack.configuration.blocklists.keys
   end
 
-  def test_install_infers_app_logger_when_unset_and_preserves_configured_logger
-    stack = ActionDispatch::MiddlewareStack.new
-    stack.use(Rack::Attack)
-    app_logger = StringLogger.new
-    app_config = Struct.new(:middleware, :logger).new(stack, app_logger)
-    app = Struct.new(:config).new(app_config)
-
-    Rack::Attack::Honeypot.install!(app, responder: false)
-    assert_same app_logger, Rack::Attack::Honeypot.configuration.logger
-
-    configured_logger = StringLogger.new
-    Rack::Attack::Honeypot.configuration.logger = configured_logger
-    Rack::Attack::Honeypot.install!(app, responder: false)
-    assert_same configured_logger, Rack::Attack::Honeypot.configuration.logger
-  end
-
   def test_install_without_app_registers_rules_without_inserting_middleware
     original_responder = Rack::Attack.blocklisted_responder
     Rack::Attack::Honeypot.install!(responder: false)

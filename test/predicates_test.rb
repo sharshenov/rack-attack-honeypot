@@ -8,12 +8,12 @@ class PredicatesTest < HoneypotTestCase
   end
 
   def test_trap_page_is_true_only_for_bodyless_get_and_head
-    assert Rack::Attack::Honeypot.trap_page?(request("GET"))
-    assert Rack::Attack::Honeypot.trap_page?(request("HEAD"))
-    refute Rack::Attack::Honeypot.trap_page?(request("POST"))
-    refute Rack::Attack::Honeypot.trap_page?(request("OPTIONS"))
-    refute Rack::Attack::Honeypot.trap_page?(request("GET", env: { "CONTENT_LENGTH" => "5" }))
-    refute Rack::Attack::Honeypot.trap_page?(request("GET", env: { "HTTP_TRANSFER_ENCODING" => "chunked" }))
+    assert trap_page?(request("GET"))
+    assert trap_page?(request("HEAD"))
+    refute trap_page?(request("POST"))
+    refute trap_page?(request("OPTIONS"))
+    refute trap_page?(request("GET", env: { "CONTENT_LENGTH" => "5" }))
+    refute trap_page?(request("GET", env: { "HTTP_TRANSFER_ENCODING" => "chunked" }))
   end
 
   def test_trap_trigger_covers_non_viewing_and_unusual_methods
@@ -44,7 +44,7 @@ class PredicatesTest < HoneypotTestCase
     ]
     conflicts.each do |env|
       assert Rack::Attack::Honeypot.trap?(request("GET", env: env)), "#{env.inspect} should trigger trap"
-      refute Rack::Attack::Honeypot.trap_page?(request("GET", env: env)), "#{env.inspect} must not serve page"
+      refute trap_page?(request("GET", env: env)), "#{env.inspect} must not serve page"
     end
   end
 
@@ -59,7 +59,7 @@ class PredicatesTest < HoneypotTestCase
 
   def test_path_normalization_matches_duplicate_and_trailing_slashes
     assert Rack::Attack::Honeypot.trap?(request("POST", "//wp-login.php//"))
-    assert Rack::Attack::Honeypot.trap_page?(request("GET", "/phpmyadmin/"))
+    assert trap_page?(request("GET", "/phpmyadmin/"))
     assert Rack::Attack::Honeypot.trap?(request("POST", "/phpmyadmin/setup/index.php/"))
   end
 
@@ -79,7 +79,7 @@ class PredicatesTest < HoneypotTestCase
     config = Rack::Attack::Honeypot.configuration
     assert_raises(ArgumentError) { config.viewing_methods = %w[GET POST] }
     config.viewing_methods = %w[GET]
-    refute Rack::Attack::Honeypot.trap_page?(request("HEAD"))
+    refute trap_page?(request("HEAD"))
     assert Rack::Attack::Honeypot.trap?(request("HEAD"))
   end
 
@@ -89,10 +89,10 @@ class PredicatesTest < HoneypotTestCase
 
     %w[GET HEAD].each do |method|
       view = request(method, "/custom")
-      assert config.trap_page?(view)
+      assert config.page_trap(view)
       refute config.trap?(view)
       interaction = request(method, "/custom", env: { "CONTENT_LENGTH" => "1" })
-      refute config.trap_page?(interaction)
+      refute config.page_trap(interaction)
       assert config.trap?(interaction)
     end
     assert config.trap?(request("POST", "/custom"))
@@ -104,21 +104,16 @@ class PredicatesTest < HoneypotTestCase
       config.add_asset_stub("/assets/style.css")
     end
 
-    assert Rack::Attack::Honeypot.trap_page?(request("GET", "/assets/style.css"))
+    assert trap_page?(request("GET", "/assets/style.css"))
     refute Rack::Attack::Honeypot.trap?(request("GET", "/assets/style.css"))
     assert Rack::Attack::Honeypot.trap?(request("POST", "/assets/style.css"))
     assert Rack::Attack::Honeypot.trap?(request("GET", "/assets/style.css", env: { "CONTENT_LENGTH" => "3" }))
   end
 
-  def test_dry_run_does_not_change_trap_predicates
-    Rack::Attack::Honeypot.configure { |config| config.dry_run = true }
-    assert Rack::Attack::Honeypot.trap?(request("POST"))
-  end
-
   def test_request_paths_are_bounded_before_matching
     path = "/#{'a' * (Rack::Attack::Honeypot::Path::MAX_PATH_BYTES + 1)}"
     refute Rack::Attack::Honeypot.trap?(request("POST", path))
-    refute Rack::Attack::Honeypot.trap_page?(request("GET", path))
+    refute trap_page?(request("GET", path))
 
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "#{path}/.env"))
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", path))
@@ -189,7 +184,7 @@ class PredicatesTest < HoneypotTestCase
       )
       assert_equal path::OVERLONG_PATH, path.request_path(request)
       refute Rack::Attack::Honeypot.trap?(request)
-      refute Rack::Attack::Honeypot.trap_page?(request)
+      refute trap_page?(request)
 
       refute Rack::Attack::Honeypot.known_scanner_path?(request)
     end
@@ -214,14 +209,14 @@ class PredicatesTest < HoneypotTestCase
     env["REQUEST_METHOD"] = long_method
     request = Rack::Request.new(env)
     assert_equal true, Rack::Attack::Honeypot.trap?(request)
-    assert_equal false, Rack::Attack::Honeypot.trap_page?(request)
+    assert_equal false, trap_page?(request)
 
     long_zero_length = "0" * (path::MAX_CONTENT_LENGTH_BYTES + 1)
     env = Rack::MockRequest.env_for("/wp-login.php", method: "GET", input: String.new)
     env["CONTENT_LENGTH"] = long_zero_length
     request = Rack::Request.new(env)
     assert_equal true, Rack::Attack::Honeypot.trap?(request)
-    assert_equal false, Rack::Attack::Honeypot.trap_page?(request)
+    assert_equal false, trap_page?(request)
   end
 
   def test_query_scanning_is_component_capped_and_decodes_candidate_keys
@@ -248,17 +243,17 @@ class PredicatesTest < HoneypotTestCase
     env["REQUEST_METHOD"] = "GE\xFFT".dup.force_encoding(Encoding::UTF_8)
     request = Rack::Request.new(env)
     assert Rack::Attack::Honeypot.trap?(request)
-    refute Rack::Attack::Honeypot.trap_page?(request)
+    refute trap_page?(request)
 
     env = Rack::MockRequest.env_for("/wp-login.php", method: "GET", input: String.new)
     env["CONTENT_LENGTH"] = "1\xFF".dup.force_encoding(Encoding::UTF_8)
     request = Rack::Request.new(env)
     assert Rack::Attack::Honeypot.trap?(request)
-    refute Rack::Attack::Honeypot.trap_page?(request)
+    refute trap_page?(request)
 
     env = Rack::MockRequest.env_for("/wp-login.php", method: "GET", input: String.new)
     env["QUERY_STRING"] = "action=\xFF".dup.force_encoding(Encoding::UTF_8)
-    assert Rack::Attack::Honeypot.trap_page?(Rack::Request.new(env))
+    assert trap_page?(Rack::Request.new(env))
     assert_nil Rack::Attack::Honeypot::Path.query_value("\xFF=\xFE".dup.force_encoding(Encoding::UTF_8), "action")
   end
 
@@ -275,9 +270,9 @@ class PredicatesTest < HoneypotTestCase
   end
 
   def test_predicates_return_strict_booleans
-    assert_equal true, Rack::Attack::Honeypot.trap_page?(request("GET"))
+    assert_equal true, trap_page?(request("GET"))
     assert_equal false, Rack::Attack::Honeypot.trap?(request("GET"))
-    assert_equal false, Rack::Attack::Honeypot.trap_page?(request("POST"))
+    assert_equal false, trap_page?(request("POST"))
     assert_equal false, Rack::Attack::Honeypot.trap?(request("GET", "/real-page"))
     assert_equal false, Rack::Attack::Honeypot::Path.body_indicator?({})
     assert_equal false, Rack::Attack::Honeypot::Path.query_has_key?("a=1", "b")

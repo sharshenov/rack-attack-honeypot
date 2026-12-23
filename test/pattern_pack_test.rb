@@ -66,52 +66,6 @@ class PatternPackTest < HoneypotTestCase
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "#{overlong}/.env"))
   end
 
-  def test_dry_run_logs_scanner_matches_without_blocking
-    logger = StringLogger.new
-    matches = []
-    Rack::Attack::Honeypot.configure do |config|
-      config.dry_run = true
-      config.logger = logger
-      config.on_match = ->(match) { matches << match }
-    end
-
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp-config.php", env: { "REMOTE_ADDR" => "198.51.100.9" }))
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/docker-compose.yml", env: { "REMOTE_ADDR" => "198.51.100.9" }))
-
-    assert_includes logger.to_s, "dry-run scanner match path=/wp-config.php"
-    assert_includes logger.to_s, "dry-run scanner match path=/docker-compose.yml"
-    assert_equal [
-      { kind: "scanner", path: "/wp-config.php" },
-      { kind: "scanner", path: "/docker-compose.yml" }
-    ], matches
-  end
-
-  def test_dry_run_log_escapes_control_bytes_and_truncates_values
-    logger = StringLogger.new
-    matches = []
-    config = Rack::Attack::Honeypot.configuration
-    config.dry_run = true
-    config.logger = logger
-    config.on_match = ->(match) { matches << match }
-
-    path = "/wp-config.php\r\x1b[31m#{'a' * 400}"
-    Rack::Attack::Honeypot::DryRun.log_match(path, logger: logger, on_match: config.on_match)
-
-    message = logger.messages.first
-    refute_includes message, "\r"
-    refute_includes message, "\x1b"
-    assert_includes message, "\\x0D"
-    assert_includes message, "\\x1B"
-    assert_includes message, "...[truncated]"
-
-    callback_path = matches.first[:path]
-    refute_includes callback_path, "\r"
-    refute_includes callback_path, "\x1b"
-    assert_includes callback_path, "\\x0D"
-    assert_includes callback_path, "\\x1B"
-    assert_includes callback_path, "...[truncated]"
-  end
-
   def test_known_scanner_path_skips_active_trap_paths
     Rack::Attack::Honeypot.configure do |config|
       config.add_trap("/.env", response: :generic_admin)
@@ -122,15 +76,15 @@ class PatternPackTest < HoneypotTestCase
         config.add_trap("/custom%2f.php", response: :generic_admin)
       end
     end
-    assert Rack::Attack::Honeypot.trap_page?(request("GET", "/.env"))
+    assert trap_page?(request("GET", "/.env"))
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/.env"))
 
     Rack::Attack::Honeypot.configuration.disable_trap_path("/.env")
-    refute Rack::Attack::Honeypot.trap_page?(request("GET", "/.env"))
+    refute trap_page?(request("GET", "/.env"))
     assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/.env"))
   end
 
-  def test_pack_data_is_frozen_and_provenance_is_recorded
+  def test_pack_data_is_frozen
     pack = Rack::Attack::Honeypot::Pack
 
     assert pack::EXACT_PATHS.frozen?
@@ -138,19 +92,12 @@ class PatternPackTest < HoneypotTestCase
     assert pack::EXACT_PATHS.include?("/docker-compose.yml")
     assert pack::EXACT_PATHS.include?("/storage/logs/laravel.log")
     refute pack::EXACT_PATHS.include?("/wp-login.php")
-    assert pack::PROVENANCE.frozen?
-    assert_includes pack::PROVENANCE.keys, "SecLists"
-    assert_includes pack::PROVENANCE.keys, "projectdiscovery/nuclei-templates"
-    assert_includes pack::PROVENANCE.keys, "Oxyconit/url_ban_list"
-    assert_includes pack::PROVENANCE.keys, "fleet log review"
-    assert_equal "MIT", pack::PROVENANCE["SecLists"][:license]
-    assert_equal "MIT", pack::PROVENANCE["projectdiscovery/nuclei-templates"][:license]
   end
 
   def test_pack_contains_no_java_or_asp_extensions
     pack = Rack::Attack::Honeypot::Pack
 
-    pack::EXACT_PATH_LIST.each do |path|
+    pack::EXACT_PATHS.each do |path|
       refute_match(/\.(?:jsp|jspx|aspx|ashx|asmx|cfm)\z/i, path)
       refute_includes path, "/WEB-INF"
     end
