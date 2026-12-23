@@ -167,18 +167,14 @@ class PredicatesTest < HoneypotTestCase
     assert_raises(ArgumentError) do
       config.disable_scanner_path("/#{'a' * (path::MAX_PATH_BYTES + 1)}")
     end
-    assert_raises(ArgumentError) { config.disable_scanner_fullpath("/?rest_route=bad\u0000") }
-    assert_raises(ArgumentError) do
-      config.allow_collision_fullpath("/?rest_route=#{'a' * (path::MAX_QUERY_BYTES + 1)}")
-    end
     assert_raises(ArgumentError) do
       config.allow_collision("/\xFF".dup.force_encoding(Encoding::UTF_8))
     end
 
     config.allow_collision("//wp-login.php//")
-    config.disable_scanner_fullpath("//?rest_route=/wp/v2/users")
+    config.disable_scanner_path("//wp-config.php//")
     assert config.allow_collisions.include?("/wp-login.php")
-    assert config.disabled_scanner_fullpaths.include?("/?rest_route=/wp/v2/users")
+    assert config.disabled_scanner_paths.include?("/wp-config.php")
   end
 
   def test_invalid_encoding_request_paths_fail_closed

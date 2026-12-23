@@ -53,20 +53,17 @@ class PatternPackTest < HoneypotTestCase
     assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/cgi-bin/php5"))
   end
 
-  def test_query_fullpaths_match_wordpress_rest_probes
-    assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/", query: "rest_route=/wp/v2/users"))
-    assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/", query: "rest_route=/wp/v2/users/me"))
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/", query: "page=2"))
+  def test_scanner_matching_is_path_only_and_ignores_queries
+    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/", query: "rest_route=/wp/v2/users"))
+    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/", query: "rest_route=/wp/v2/users/me"))
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp/v2/users"))
+    assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/wp-config.php", query: "rest_route=/wp/v2/users"))
   end
 
-  def test_scanner_paths_skip_overlong_paths_and_queries
+  def test_scanner_paths_skip_overlong_paths
     overlong = "/#{'a' * (Rack::Attack::Honeypot::Path::MAX_PATH_BYTES + 1)}"
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", overlong))
     refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "#{overlong}/.env"))
-
-    oversized_query = "rest_route=/wp/v2/users&pad=#{'a' * (Rack::Attack::Honeypot::Path::MAX_QUERY_BYTES + 1)}"
-    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/", query: oversized_query))
   end
 
   def test_dry_run_logs_scanner_matches_without_blocking
@@ -117,25 +114,6 @@ class PatternPackTest < HoneypotTestCase
     assert_includes callback_path, "...[truncated]"
   end
 
-  def test_dry_run_fullpath_match_logs_and_callbacks_with_fullpath
-    logger = StringLogger.new
-    matches = []
-    Rack::Attack::Honeypot.configure do |config|
-      config.dry_run = true
-      config.logger = logger
-      config.on_match = ->(match) { matches << match }
-    end
-
-    refute Rack::Attack::Honeypot.known_scanner_path?(
-      request("GET", "/", query: "rest_route=/wp/v2/users", env: { "REMOTE_ADDR" => "198.51.100.9" })
-    )
-
-    assert_includes logger.to_s, "dry-run scanner match path=/?rest_route=/wp/v2/users"
-    assert_equal [
-      { kind: "scanner", path: "/?rest_route=/wp/v2/users", ip: "198.51.100.9" }
-    ], matches
-  end
-
   def test_dry_run_logging_uses_bounded_non_throwing_ip_handling
     path = Rack::Attack::Honeypot::Path
     logger = StringLogger.new
@@ -172,7 +150,6 @@ class PatternPackTest < HoneypotTestCase
 
     assert pack::EXACT_PATHS.frozen?
     assert pack::EXACT_PATHS.all?(&:frozen?)
-    assert pack::FULL_PATHS.frozen?
     assert pack::EXACT_PATHS.include?("/docker-compose.yml")
     assert pack::EXACT_PATHS.include?("/storage/logs/laravel.log")
     refute pack::EXACT_PATHS.include?("/wp-login.php")
@@ -191,10 +168,6 @@ class PatternPackTest < HoneypotTestCase
     pack::EXACT_PATH_LIST.each do |path|
       refute_match(/\.(?:jsp|jspx|aspx|ashx|asmx|cfm)\z/i, path)
       refute_includes path, "/WEB-INF"
-    end
-    pack::FULL_PATH_LIST.each do |fullpath|
-      refute_match(/\.(?:jsp|jspx|aspx|ashx|asmx|cfm)\z/i, fullpath)
-      refute_includes fullpath, "/WEB-INF"
     end
   end
 end

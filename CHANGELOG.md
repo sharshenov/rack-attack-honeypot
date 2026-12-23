@@ -6,7 +6,7 @@
 - PHP-stack honeypot middleware for GET/HEAD pages, asset stubs, and static
   responder responses.
 - Rack::Attack predicates for trap interactions and always-on exact known
-  scanner paths, including WordPress REST query fullpaths and exposure probes.
+  scanner paths, including WordPress REST paths and exposure probes.
 - Built-in WordPress, phpMyAdmin, Adminer, PHPUnit, Laravel debug, PHP CGI,
   Joomla, Drupal, and Magento trap pages active together.
 - `install!` wires middleware, canonical trap/scanner rules, built-in 204 asset

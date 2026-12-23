@@ -107,9 +107,6 @@ class RailtieTest < HoneypotTestCase
     boot_test_app!
     Rack::Attack::Honeypot.configure do |config|
       config.allow_collision("/wp-login.php")
-      Rack::Attack::Honeypot::Pack::FULL_PATHS.each do |fullpath|
-        config.allow_collision_fullpath(fullpath)
-      end
     end
 
     with_collision_rake_task do

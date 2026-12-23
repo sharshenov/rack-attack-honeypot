@@ -4,7 +4,7 @@ module Rack
   class Attack
     module Honeypot
       module Collision
-        Collision = Data.define(:kind, :path, :detail, :fullpath)
+        Collision = Data.define(:kind, :path, :detail)
         Result = Data.define(:collisions, :checked)
 
         RECOGNITION_METHODS = %w[GET HEAD POST PUT PATCH DELETE].freeze
@@ -21,16 +21,16 @@ module Rack
           checked = 0
           collisions = []
 
-          config.each_collision_target do |kind, path, fullpath|
+          config.each_collision_target do |kind, path|
             checked += 1
-            next if config.allow_collisions.include?(path) || config.allow_collisions.include?(fullpath)
+            next if config.allow_collisions.include?(path)
 
             detail = if root && public_collision?(root, path)
               "public file exists"
             elsif routes
               route_collision_detail(routes, path)
             end
-            collisions << Collision.new(kind, path, detail, fullpath) if detail
+            collisions << Collision.new(kind, path, detail) if detail
           end
 
           config.replace_collision_disables!(collisions)
@@ -124,7 +124,7 @@ module Rack
 
           target = logger || config.logger || rails_logger
           collisions.each do |collision|
-            message = "[rack-attack-honeypot] disabled #{collision.kind} #{collision.fullpath || collision.path} (#{collision.detail})"
+            message = "[rack-attack-honeypot] disabled #{collision.kind} #{collision.path} (#{collision.detail})"
             if target && target.respond_to?(:warn)
               target.warn(message)
             else

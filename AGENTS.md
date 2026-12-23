@@ -22,8 +22,9 @@ checks are secondary.
 - Treat query strings as bytes; decode only candidate keys and values. Invalid
   or non-ASCII-compatible encodings must fail closed and never raise out of a
   predicate.
-- Use exact path and fullpath membership only; do not add request-time regex or
-  broad extension-scanning heuristics.
+- Use exact path membership only for scanner matching and fixed query-key
+  checks for trap response variants; do not add request-time regex or broad
+  extension-scanning heuristics.
 - Keep method and header handling bounded and one-pass. Do not scan whole
   attacker strings to classify them.
 - Never read, parse, store, or log request bodies or credentials. Responses

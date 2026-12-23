@@ -13,14 +13,6 @@ module Rack
           paths.map { |path| Path.normalize(path) }.freeze
         end
 
-        def normalize_fullpaths(entries)
-          entries.map do |entry|
-            path, query = entry.split("?", 2)
-            normalized = Path.normalize(path)
-            query ? "#{normalized}?#{query}".freeze : normalized
-          end.freeze
-        end
-
         EXACT_PATH_LIST = normalize_paths(%w[
           /.env
           /.env.local
@@ -224,23 +216,6 @@ module Rack
         ]).freeze
 
         EXACT_PATHS = Set.new(EXACT_PATH_LIST).freeze
-        FULL_PATH_LIST = normalize_fullpaths(%w[
-          /?rest_route=/wp/v2/users
-          /?rest_route=/wp/v2/users/
-          /?rest_route=/wp/v2/users/me
-          /?rest_route=/wp/v2/users/me/
-          /?rest_route=/wp/v2/pages
-          /?rest_route=/wp/v2/pages/
-          /?rest_route=/wp/v2/posts
-          /?rest_route=/wp/v2/settings
-        ]).freeze
-        FULL_PATHS = Set.new(FULL_PATH_LIST).freeze
-        # Keep the canonical fullpath as the value: requests only look up raw
-        # bytes, and preflight can enumerate the same targets without parsing.
-        QUERIES_BY_PATH = FULL_PATHS.each_with_object({}) do |fullpath, paths|
-          path, query = fullpath.split("?", 2)
-          (paths[path] ||= {})[query.b] = fullpath
-        end.transform_values(&:freeze).freeze
 
         PROVENANCE = {
           "SecLists" => {
@@ -256,17 +231,15 @@ module Rack
           "Oxyconit/url_ban_list" => {
             license: "MIT",
             url: "https://github.com/Oxyconit/url_ban_list",
-            usage: "query-string scanner path conventions"
+            usage: "URL ban-list scanner path observations"
           }.freeze,
           "fleet log review" => {
             usage: "observed route-plausible exposure probes"
           }.freeze
         }.freeze
 
-        def match(path, env)
-          return path if EXACT_PATHS.include?(path)
-          queries = QUERIES_BY_PATH[path]
-          queries[Path.request_query(env)] if queries
+        def match(path)
+          path if EXACT_PATHS.include?(path)
         end
       end
     end

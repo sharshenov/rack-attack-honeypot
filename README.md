@@ -94,9 +94,7 @@ Rack::Attack::Honeypot.configure do |config|
   # config.add_asset_stub(path, label: nil)
   # config.disable_trap_path(path)
   # config.disable_scanner_path(path)
-  # config.disable_scanner_fullpath(fullpath)
   # config.allow_collision(path)
-  # config.allow_collision_fullpath(fullpath)
   # config.reset_collision_disables!
 end
 
@@ -268,14 +266,14 @@ are listed in `Rack::Attack::Honeypot::Responses::SUPPORTED_RESPONSE_TYPES`.
 
 ## Known scanner paths
 
-`known_scanner_path?` is always active and matches exact paths or exact
-`path?query` fullpaths. The list covers PHP backups and suffixes, dotfiles and
+`known_scanner_path?` is always active and matches exact paths; query strings
+are ignored. The list covers PHP backups and suffixes, dotfiles and
 environment files, VCS metadata, credential files, CI/build files, SSH keys,
 Terraform state, OS metadata, WordPress/phpMyAdmin/Adminer/PHPUnit/Laravel
-probes, WordPress REST query fullpaths such as
-`/?rest_route=/wp/v2/users`, and route-plausible exposure paths such as
-`docker-compose.yml`, `config/database.yml`, SQL dumps, backup archives, logs,
-deployment files, and frontend configuration files.
+probes, WordPress REST paths such as `/wp-json/wp/v2/users`, and
+route-plausible exposure paths such as `docker-compose.yml`,
+`config/database.yml`, SQL dumps, backup archives, logs, deployment files, and
+frontend configuration files.
 
 Matching is exact only; there are no regex or extension families running per
 request. Path normalization changes slash shape only; percent escapes are kept
@@ -283,22 +281,16 @@ literal, so percent-encoded variants listed in the pack match as exact paths.
 The canonical scanner rule uses `Fail2Ban.filter` with `maxretry: 0` on the
 first match and then blocks that IP inside the ban window.
 
-Every active trap, scanner path, query fullpath, and asset stub is checked by
-the route collision task. Targets disabled explicitly with
-`disable_*` are skipped and stay disabled. `disable_scanner_path` also excludes
-all query variants of that path from matching and preflight. A collision disables the conflicting
-target in the checked process and the task exits non-zero; fix the route
-conflict or allow it explicitly. Query fullpaths are checked against routes by
-path.
-Applications with a root `/` route therefore collide with WordPress REST
-fullpaths; use `allow_collision_fullpath("/?rest_route=...")` for intentional
-overrides.
+Every active trap, scanner path, and asset stub is checked by the route
+collision task. Targets disabled explicitly with `disable_*` are skipped and
+stay disabled. A collision disables the conflicting target in the checked
+process and the task exits non-zero; fix the route conflict or allow it
+explicitly with `allow_collision`.
 `config.dry_run = true` makes `known_scanner_path?` log matches through
 `config.logger`, `config.on_match`, or both, and return false; trap pages and
 `Honeypot.trap?` are unaffected. Use `dry_run` with `logger` to review scanner
 matches before enforcing in production. `on_match` receives one hash with
-`kind: "scanner"`, the matched sanitized path or fullpath, and sanitized
-bounded `ip`.
+`kind: "scanner"`, the matched sanitized path, and sanitized bounded `ip`.
 
 ## Asset stubs
 
@@ -354,8 +346,8 @@ The configuration surface is intentionally small:
 - `viewing_methods=` and `safe_methods=`
 - `add_trap(path, response:, trigger_methods: nil, label: nil)`
 - `add_builtin_asset_stubs!` and `add_asset_stub(path, label: nil)`
-- `disable_trap_path`, `disable_scanner_path`, `disable_scanner_fullpath`
-- `allow_collision`, `allow_collision_fullpath`, `reset_collision_disables!`
+- `disable_trap_path`, `disable_scanner_path`
+- `allow_collision`, `reset_collision_disables!`
 
 Built-in traps and scanner matching are always active; custom traps and stubs
 extend them. Disable or override individual paths when they conflict with
@@ -426,11 +418,10 @@ ignore these directives.
 Route collision checks are not run during Rails boot. Boot-time
 `recognize_path` checks scale with the route table and are unnecessary at
 runtime; run the check once in CI or a deploy preflight instead. Rails apps get
-a rake task that loads `:environment`, checks trap paths, asset stubs, exact
-scanner paths, and query fullpaths against route recognition for GET, HEAD,
-POST, PUT, PATCH, and DELETE and against the public directory, and exits
-non-zero on any unallowed collision (after disabling/logging them in that
-process):
+a rake task that loads `:environment`, checks trap paths, asset stubs, and
+exact scanner paths against route recognition for GET, HEAD, POST, PUT, PATCH,
+and DELETE and against the public directory, and exits non-zero on any
+unallowed collision (after disabling/logging them in that process):
 
 ```sh
 bundle exec rake rack_attack_honeypot:check_collisions
@@ -451,10 +442,9 @@ result = Rack::Attack::Honeypot.check_route_collisions!(
 )
 ```
 
-Use `config.allow_collision("/path")` or
-`config.allow_collision_fullpath("/?rest_route=...")` for intentional
-overrides. `config.reset_collision_disables!` clears collision-derived
-disables while preserving explicit `disable_*` settings before re-running.
+Use `config.allow_collision("/path")` for intentional overrides.
+`config.reset_collision_disables!` clears collision-derived disables while
+preserving explicit `disable_*` settings before re-running.
 
 Safety properties:
 
@@ -462,17 +452,18 @@ Safety properties:
 - Trap pages are static files loaded once into deeply frozen response
   constants; response bodies and headers are not rebuilt or interpolated per
   request.
-- Request paths over 2048 bytes fail closed without normalization. Query
-  strings over 512 bytes are discarded before binary conversion and match no
-  query variant; query scanning stops after 16 components.
+- Request paths over 2048 bytes fail closed without normalization. Trap
+  response query variants read bounded query strings; queries over 512 bytes
+  are discarded before binary conversion and select no variant, and query
+  scanning stops after 16 components.
 - Methods and Content-Length headers are bounded at 64 bytes; oversized
   methods fail closed, and configuration rejects NUL/sentinel paths,
   non-ASCII-compatible paths, and oversized or reserved methods.
 - Scanner and trap matching use exact hash membership only; the gem adds no
   request-time regexes.
 - Dry-run logging extracts IPs from bounded encoding-safe headers without
-  raising; `on_match` receives the matched sanitized path or fullpath and
-  sanitized bounded IP data.
+  raising; `on_match` receives the matched sanitized path and sanitized bounded
+  IP data.
 - No tarpit or sleep runs in request workers.
 - `config.dry_run = true` makes `known_scanner_path?` log scanner matches (and
   call `config.on_match`) and return false; trap pages and `Honeypot.trap?` are
