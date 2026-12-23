@@ -161,6 +161,15 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
   end
 
+  def test_fake_response_only_serves_triggered_trap_interactions
+    get_response = Rack::Attack::Honeypot::Responder.fake_response(request_for("GET", "/wp-login.php"))
+    assert_nil get_response
+
+    post_response = Rack::Attack::Honeypot::Responder.fake_response(request_for("POST", "/wp-login.php"))
+    assert_equal 200, post_response[0]
+    assert_includes post_response[2].join, "Invalid username."
+  end
+
   def test_responder_chain_preserves_existing_responder
     original = Rack::Attack.blocklisted_responder
     assert_same original, Rack::Attack.blocklisted_responder

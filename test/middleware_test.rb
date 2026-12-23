@@ -51,7 +51,7 @@ class MiddlewareTest < HoneypotTestCase
 
     assert_equal 200, status
     assert_equal "text/html; charset=UTF-8", headers["content-type"]
-    assert_includes html, 'action="index.php"'
+    assert_includes html, 'action="/phpmyadmin/index.php"'
     assert_includes html, 'name="pma_username"'
     assert_includes html, 'name="pma_password"'
     assert_includes html, 'name="server"'

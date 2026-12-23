@@ -25,10 +25,7 @@ module Rack
 
           def call(request)
             active_config = @config || Honeypot.configuration
-            return @fallback.call(request) unless active_config.trap?(request)
-
-            fake = Responder.fake_response(request, config: active_config)
-            fake || @fallback.call(request)
+            Responder.fake_response(request, config: active_config) || @fallback.call(request)
           end
         end
 
@@ -44,7 +41,7 @@ module Rack
 
         def fake_response(request, config: nil)
           active_config = config || Honeypot.configuration
-          trap = active_config.active_trap_for_request(request)
+          trap = active_config.trap_interaction(request)
           return nil unless trap
 
           response = Responses.post_response(trap)

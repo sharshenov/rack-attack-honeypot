@@ -79,7 +79,7 @@ class InstallerTest < HoneypotTestCase
   def test_install_registers_builtin_asset_stubs_and_serves_204
     Rack::Attack::Honeypot.install!(responder: false)
     config = Rack::Attack::Honeypot.configuration
-    assets = Rack::Attack::Honeypot::Config::BUILTIN_ASSET_STUBS
+    assets = Rack::Attack::Honeypot::Builtins::ASSET_STUBS
 
     refute_empty assets
     assert_equal assets.length, assets.uniq.length
@@ -131,7 +131,7 @@ class InstallerTest < HoneypotTestCase
     config = Rack::Attack::Honeypot.configuration
     asset_stubs = config.traps.values.select(&:stub?)
 
-    assert_equal Rack::Attack::Honeypot::Config::BUILTIN_ASSET_STUBS.length - 1, asset_stubs.length
+    assert_equal Rack::Attack::Honeypot::Builtins::ASSET_STUBS.length - 1, asset_stubs.length
     refute config.active_trap("/wp-admin/load-styles.php")
     assert config.active_trap("/phpmyadmin/js/vendor/jquery/jquery.min.js")
 
@@ -139,6 +139,27 @@ class InstallerTest < HoneypotTestCase
     Rack::Attack::Honeypot.install!(responder: false)
     assert_equal stub_count, Rack::Attack::Honeypot.configuration.traps.length
     refute Rack::Attack::Honeypot.configuration.active_trap("/wp-admin/load-styles.php")
+  end
+
+  def test_malformed_ip_matches_block_without_sharing_a_ban_key
+    Rack::Attack::Honeypot.install!(responder: false, ban_findtime: 60, ban_bantime: 3600)
+    app_calls = []
+    app = lambda do |env|
+      app_calls << [env["REQUEST_METHOD"], env["PATH_INFO"]]
+      [200, { "content-type" => "text/plain" }, ["app"]]
+    end
+    stack = stack_with(app)
+    oversized_ip = "a" * (Rack::Attack::Honeypot::Path::MAX_IP_BYTES + 1)
+    invalid_ip = "1.2.3.4\xFF".dup.force_encoding(Encoding::UTF_8)
+
+    assert_equal 403, call_stack(stack, "POST", "/wp-login.php", oversized_ip)[0]
+    assert_equal 200, call_stack(stack, "GET", "/real-page", invalid_ip)[0]
+    assert_equal 403, call_stack(stack, "GET", "/wp-config.php", invalid_ip)[0]
+    assert_equal 200, call_stack(stack, "GET", "/real-page", oversized_ip)[0]
+    assert_equal [["GET", "/real-page"], ["GET", "/real-page"]], app_calls
+
+    assert_equal 403, call_stack(stack, "POST", "/wp-login.php", "203.0.113.90")[0]
+    assert_equal 403, call_stack(stack, "GET", "/real-page", "203.0.113.90")[0]
   end
 
   def test_install_with_app_waits_for_rack_attack_middleware_when_registered_later

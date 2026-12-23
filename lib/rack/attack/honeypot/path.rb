@@ -36,14 +36,8 @@ module Rack
         def normalize_method(method)
           string = method.to_s
           return OVERSIZED_METHOD if string.bytesize > MAX_METHOD_BYTES
-          return string.upcase if string.valid_encoding? && string.encoding.ascii_compatible?
 
           string.b.upcase
-        rescue ArgumentError, Encoding::CompatibilityError
-          binary = method.to_s.b
-          return OVERSIZED_METHOD if binary.bytesize > MAX_METHOD_BYTES
-
-          binary.upcase
         end
 
         def request_env(request)
@@ -110,17 +104,6 @@ module Rack
             next if key.nil? || key.empty?
 
             return true if query_key_matches?(key, wanted)
-          end
-          false
-        end
-
-        def query_has_nonempty_value?(query, wanted)
-          each_query_part(query) do |part|
-            key, value = part.split("=", 2)
-            next if key.nil? || key.empty?
-            next unless query_key_matches?(key, wanted)
-
-            return true unless decode_query_component(value).empty?
           end
           false
         end
@@ -199,9 +182,15 @@ module Rack
         def decode_query_component(component)
           return "" if component.nil?
 
-          Rack::Utils.unescape(component.to_s)
-        rescue ArgumentError, Encoding::CompatibilityError
-          component.to_s
+          text = component.to_s
+          return nil unless text.valid_encoding? && text.encoding.ascii_compatible?
+
+          decoded = Rack::Utils.unescape(text)
+          return nil unless decoded.valid_encoding? && decoded.encoding.ascii_compatible?
+
+          decoded
+        rescue ArgumentError, EncodingError
+          nil
         end
       end
     end

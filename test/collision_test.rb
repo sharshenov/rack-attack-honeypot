@@ -320,7 +320,7 @@ class CollisionTest < HoneypotTestCase
 
     result = Rack::Attack::Honeypot.check_route_collisions!(routes: routes)
     assert_empty result.collisions
-    expected = Rack::Attack::Honeypot::Config::BUILTIN_TRAPS.size +
+    expected = Rack::Attack::Honeypot::Builtins::TRAPS.size +
       Rack::Attack::Honeypot::Pack::EXACT_PATH_LIST.size +
       Rack::Attack::Honeypot::Pack::FULL_PATH_LIST.size
     assert_equal expected, result.checked
@@ -344,6 +344,20 @@ class CollisionTest < HoneypotTestCase
       assert_empty result.collisions
       assert Rack::Attack::Honeypot.configuration.active_trap("/../secret.txt")
     end
+  end
+
+  def test_manual_disable_after_collision_disable_survives_reset
+    config = Rack::Attack::Honeypot.configuration
+    routes = FakeRoutes.new do |path, _method|
+      { controller: "sessions", action: "new" } if path == "/wp-login.php"
+    end
+
+    Rack::Attack::Honeypot.check_route_collisions!(routes: routes, logger: StringLogger.new)
+    refute config.active_trap("/wp-login.php")
+
+    config.disable_trap_path("/wp-login.php")
+    config.reset_collision_disables!
+    refute config.active_trap("/wp-login.php")
   end
 
   def test_reset_collision_disables_reevaluates_after_config_changes

@@ -223,6 +223,14 @@ class PredicatesTest < HoneypotTestCase
     assert_equal "lostpassword", path.query_value("%61ction=lost%70assword", "action")
   end
 
+  def test_invalid_percent_decoded_query_components_fail_closed
+    path = Rack::Attack::Honeypot::Path
+
+    assert_nil path.query_value("action=%FF", "action")
+    assert_nil path.query_value("action=lostpassword%FF", "action")
+    assert_equal false, path.query_has_key?("%FF=1", "action")
+  end
+
   def test_invalid_encoding_method_and_headers_fail_closed
     env = Rack::MockRequest.env_for("/wp-login.php", method: "GET", input: String.new)
     env["REQUEST_METHOD"] = "GE\xFFT".dup.force_encoding(Encoding::UTF_8)

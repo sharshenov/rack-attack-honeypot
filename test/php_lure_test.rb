@@ -219,8 +219,8 @@ class PhpLureTest < HoneypotTestCase
     assert_includes magento[2].join, 'id="install_all"'
     assert_includes magento[2].join, "Downloader ver. 1.9.4.5"
 
-    builtin_paths = Rack::Attack::Honeypot::Config::BUILTIN_TRAPS.keys
-    builtin_responses = Rack::Attack::Honeypot::Config::BUILTIN_TRAPS.values
+    builtin_paths = Rack::Attack::Honeypot::Builtins::TRAPS.keys
+    builtin_responses = Rack::Attack::Honeypot::Builtins::TRAPS.values
     forbidden = /jsp|aspx|asp\.net|WEB-INF|actuator|elmah|Trace\.axd|servlet|coldfusion/i
     builtin_paths.each { |path| refute_match forbidden, path }
     builtin_responses.each { |response| refute_match forbidden, response.to_s }
@@ -260,6 +260,44 @@ class PhpLureTest < HoneypotTestCase
     assert_includes joined, "<img"
   end
 
+  def test_all_bundled_asset_urls_are_builtin_stubs
+    stubs = Rack::Attack::Honeypot::Builtins::ASSET_STUBS
+    checked = 0
+
+    Rack::Attack::Honeypot::Responses::STATIC_RESPONSES.each_value do |response|
+      next unless response.headers["content-type"].to_s.start_with?("text/html")
+
+      asset_urls_for(response.body.join).each do |url|
+        path = url.split("?", 2).first
+        assert path.start_with?("/"), "#{url} must be absolute"
+        assert_includes stubs, path, "#{url} must be registered as a built-in asset stub"
+        checked += 1
+      end
+    end
+
+    assert_operator checked, :>, 0
+  end
+
+  def test_phpmyadmin_aliases_reference_only_stubbed_canonical_assets
+    Rack::Attack::Honeypot.configure do |config|
+      config.add_builtin_asset_stubs!
+    end
+    config = Rack::Attack::Honeypot.configuration
+
+    %w[/phpmyadmin /phpmyadmin/index.php /pma /pmd /phpMyAdmin /_phpmyadmin].each do |path|
+      html = call_direct(path)[2].join
+      asset_urls = asset_urls_for(html)
+
+      refute_empty asset_urls
+      asset_urls.each do |url|
+        asset_path = url.split("?", 2).first
+        assert asset_path.start_with?("/phpmyadmin/"), "#{path} references non-canonical asset #{url}"
+        trap = config.active_trap(asset_path)
+        assert trap&.stub?, "#{path} asset #{asset_path} must map to an active 204 stub"
+      end
+      assert_includes html, 'action="/phpmyadmin/index.php"'
+    end
+  end
 
   def test_all_static_responses_have_noindex_cache_and_nosniff_headers
     responses = Rack::Attack::Honeypot::Responses::STATIC_RESPONSES
@@ -299,5 +337,13 @@ class PhpLureTest < HoneypotTestCase
     assert response.body.all?(&:frozen?)
     assert_includes response.body.join, "phpMyAdmin 4.8.1"
     assert_raises(FrozenError) { response.headers["x-content-type-options"] << "MUTATED" }
+  end
+
+  private
+
+  def asset_urls_for(html)
+    html.scan(/<(?:link|script|img)\b[^>]*>/im).flat_map do |tag|
+      tag.scan(/\b(?:href|src)=["']([^"']+)["']/i).flatten
+    end
   end
 end

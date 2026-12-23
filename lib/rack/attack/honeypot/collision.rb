@@ -51,18 +51,18 @@ module Rack
           targets = []
           config.traps.each_key do |path|
             normalized = Path.normalize(path)
-            next if config.disabled_trap_paths.include?(normalized)
+            next if config.manually_disabled_trap_path?(normalized)
 
             targets << Target.new(:trap, normalized, nil).freeze
           end
           Pack.exact_paths_for_collision_check.each do |path|
             normalized = Path.normalize(path)
-            next if config.disabled_scanner_paths.include?(normalized)
+            next if config.manually_disabled_scanner_path?(normalized)
 
             targets << Target.new(:scanner, normalized, nil).freeze
           end
           Pack.full_paths_for_collision_check.each do |fullpath|
-            next if config.disabled_scanner_fullpaths.include?(fullpath)
+            next if config.manually_disabled_scanner_fullpath?(fullpath)
 
             path = Path.normalize(fullpath.split("?", 2).first)
             targets << Target.new(:scanner_fullpath, path, fullpath.freeze).freeze

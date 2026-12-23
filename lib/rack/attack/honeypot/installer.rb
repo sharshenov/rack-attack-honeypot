@@ -90,12 +90,16 @@ module Rack
         def install_blocklist_rule(name, discriminator_prefix, findtime, bantime, predicate)
           ::Rack::Attack.blocklist(name) do |request|
             ip = ::Rack::Attack::Honeypot::Path.request_ip(request)
-            ::Rack::Attack::Fail2Ban.filter(
-              "#{discriminator_prefix}:#{ip}",
-              maxretry: 0,
-              findtime: findtime,
-              bantime: bantime
-            ) { predicate.call(request) }
+            if ip.nil?
+              predicate.call(request)
+            else
+              ::Rack::Attack::Fail2Ban.filter(
+                "#{discriminator_prefix}:#{ip}",
+                maxretry: 0,
+                findtime: findtime,
+                bantime: bantime
+              ) { predicate.call(request) }
+            end
           end
         end
         private_class_method :install_blocklist_rule
