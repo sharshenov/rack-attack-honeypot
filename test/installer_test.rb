@@ -18,6 +18,26 @@ class InstallerTest < HoneypotTestCase
     assert_empty Rack::Attack.configuration.blocklists
   end
 
+  def test_install_rejects_missing_store_before_changing_state_even_when_rails_is_loaded
+    store = Rack::Attack.cache.store
+    Rack::Attack.cache.store = nil
+    stack = ActionDispatch::MiddlewareStack.new
+    stack.use(Rack::Attack)
+    responder = Rack::Attack.blocklisted_responder
+    config = Rack::Attack::Honeypot.configuration
+    trap_paths = config.traps.keys
+
+    error = assert_raises(ArgumentError) { Rack::Attack::Honeypot.install!(stack) }
+
+    assert_includes error.message, "Rack::Attack.cache.store"
+    assert_equal ["Rack::Attack"], stack.map(&:name)
+    assert_equal trap_paths, config.traps.keys
+    assert_empty Rack::Attack.configuration.blocklists
+    assert_same responder, Rack::Attack.blocklisted_responder
+  ensure
+    Rack::Attack.cache.store = store
+  end
+
   def test_install_with_app_inserts_middleware_once_and_installs_canonical_rules
     stack = ActionDispatch::MiddlewareStack.new
     stack.use(Rack::Attack)

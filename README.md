@@ -33,6 +33,10 @@ gems are loaded and before Rails builds the middleware stack:
 Rack::Attack::Honeypot.install!(Rails.application)
 ```
 
+Rack::Attack defaults to `Rails.cache`. If `Rack::Attack.cache.store` is
+unset, `install!` raises `ArgumentError` before changing the middleware or
+rules.
+
 `install!` infers the logger from `Rails.application.config.logger` when
 `config.logger` has not been set, so a plain Rails install needs no configure
 block. Call optional `configure` settings before `install!` only when you need

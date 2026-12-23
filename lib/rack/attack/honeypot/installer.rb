@@ -20,7 +20,7 @@ module Rack
 
           validate_period!(ban_findtime, "ban_findtime")
           validate_period!(ban_bantime, "ban_bantime")
-          unless defined?(::Rails) || ::Rack::Attack.cache.store
+          unless ::Rack::Attack.cache.store
             raise ArgumentError, "Configure Rack::Attack.cache.store before installing honeypot protection"
           end
 
