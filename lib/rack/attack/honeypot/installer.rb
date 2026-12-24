@@ -31,17 +31,13 @@ module Rack
           unless target.respond_to?(:insert_after)
             raise ArgumentError, "Target does not support middleware.insert_after"
           end
-          unless target.respond_to?(:include?)
-            return if REGISTERED_PROXIES.key?(target)
 
-            target.insert_after(::Rack::Attack, Middleware)
-            REGISTERED_PROXIES[target] = true
-            return
-          end
-
-          return if target.include?(Middleware)
+          proxy = !target.respond_to?(:include?)
+          already_registered = proxy ? REGISTERED_PROXIES.key?(target) : target.include?(Middleware)
+          return if already_registered
 
           target.insert_after(::Rack::Attack, Middleware)
+          REGISTERED_PROXIES[target] = true if proxy
         end
         private_class_method :install_middleware!
 

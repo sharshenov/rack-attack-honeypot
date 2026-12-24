@@ -5,8 +5,8 @@ module Rack
     module Honeypot
       module Responses
         Response = Data.define(:status, :headers, :body) do
-          def to_rack(request)
-            [status, headers.dup, Path.request_method(request) == "HEAD" ? EMPTY_BODY : body]
+          def to_rack(env)
+            [status, headers.dup, Path.request_method(env) == "HEAD" ? EMPTY_BODY : body]
           end
         end
 
@@ -224,7 +224,7 @@ module Rack
 
         SUPPORTED_RESPONSE_TYPES = DEFINITIONS.keys.freeze
 
-        def response_for(trap, env)
+        def page_response(trap, env)
           return STUB_RESPONSE if trap.stub?
 
           definition = DEFINITIONS.fetch(trap.response)
@@ -241,8 +241,8 @@ module Rack
           definition.get
         end
 
-        def post_response(trap)
-          return nil if trap.stub?
+        def interaction_response(trap)
+          return STATIC_RESPONSES.fetch(:forbidden) if trap.stub?
 
           DEFINITIONS.fetch(trap.response).post
         end

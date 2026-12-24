@@ -5,7 +5,11 @@ module Rack
   class Attack
     module Honeypot
       module Collision
-        Collision = Data.define(:kind, :path, :detail)
+        Collision = Data.define(:kind, :path, :detail) do
+          def to_s
+            "#{kind} #{path} (#{detail})"
+          end
+        end
         Result = Data.define(:collisions, :checked)
 
         RECOGNITION_METHODS = %w[GET HEAD POST PUT PATCH DELETE].freeze
@@ -90,7 +94,7 @@ module Rack
 
           target = logger || rails_logger
           collisions.each do |collision|
-            message = "[rack-attack-honeypot] collision: #{collision.kind} #{collision.path} (#{collision.detail})"
+            message = "[rack-attack-honeypot] collision: #{collision}"
             if target && target.respond_to?(:warn)
               target.warn(message)
             else
@@ -100,22 +104,27 @@ module Rack
         end
 
         def rails_routes
-          return nil unless defined?(Rails) && Rails.respond_to?(:application) && Rails.application
-          return nil unless Rails.application.respond_to?(:routes)
+          app = rails_application
+          return nil unless app && app.respond_to?(:routes)
 
-          Rails.application.routes
+          app.routes
         end
 
         def rails_public_path
-          return nil unless defined?(Rails) && Rails.respond_to?(:application) && Rails.application
-
-          app_public_path(Rails.application)
+          app = rails_application
+          app_public_path(app) if app
         end
 
         def rails_logger
           return nil unless defined?(Rails) && Rails.respond_to?(:logger)
 
           Rails.logger
+        end
+
+        def rails_application
+          return nil unless defined?(Rails) && Rails.respond_to?(:application)
+
+          Rails.application
         end
 
         def app_public_path(app)

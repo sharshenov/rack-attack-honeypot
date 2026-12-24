@@ -27,11 +27,11 @@ module Rack
         end
 
         def trap?(request)
-          configuration.trap?(request)
+          configuration.trap?(Path.request_env(request))
         end
 
         def known_scanner_path?(request)
-          configuration.known_scanner_path?(request)
+          configuration.known_scanner_path?(Path.request_env(request))
         end
 
         def rack_attack_loaded?

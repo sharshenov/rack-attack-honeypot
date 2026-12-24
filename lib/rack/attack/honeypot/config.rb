@@ -14,6 +14,16 @@ module Rack
           end
         end
 
+        TrapMatch = Data.define(:trap, :action) do
+          def page?
+            action == :page
+          end
+
+          def interaction?
+            action == :interaction
+          end
+        end
+
         attr_reader :traps
         attr_reader :viewing_methods
         attr_reader :safe_methods
@@ -111,44 +121,39 @@ module Rack
           active_trap_normalized(Path.normalize(path))
         end
 
-        def page_trap(request)
-          env = Path.request_env(request)
-          return unless @viewing_methods.include?(Path.request_method(request))
-
-          trap = active_trap_normalized(Path.request_path(request, env))
+        def trap_match(env)
+          trap = active_trap_normalized(Path.request_path(env))
           return unless trap
 
-          trap unless Path.body_indicator?(env)
+          action = trap_action(trap, env)
+          TrapMatch.new(trap, action) if action
         end
 
-        def trap_interaction(request)
-          env = Path.request_env(request)
-          trap = active_trap_normalized(Path.request_path(request, env))
-          return unless trap
-
-          method = Path.request_method(request)
-          if @viewing_methods.include?(method)
-            return trap if Path.body_indicator?(env)
-            return nil
-          end
-
-          triggers = trap.trigger_methods
-          interaction = triggers ? triggers.include?(method) : !@safe_methods.include?(method)
-          trap if interaction
+        def trap?(env)
+          match = trap_match(env)
+          match ? match.interaction? : false
         end
 
-        def trap?(request)
-          !trap_interaction(request).nil?
-        end
-
-        def known_scanner_path?(request)
-          path = Path.request_path(request)
+        def known_scanner_path?(env)
+          path = Path.request_path(env)
           return false if @disabled_scanner_paths.include?(path)
           return false if active_trap_normalized(path)
-          !Pack.match(path).nil?
+
+          Pack::EXACT_PATHS.include?(path)
         end
 
         private
+
+        def trap_action(trap, env)
+          method = Path.request_method(env)
+          if @viewing_methods.include?(method)
+            Path.body_indicator?(env) ? :interaction : :page
+          else
+            triggers = trap.trigger_methods
+            trapped = triggers ? triggers.include?(method) : !@safe_methods.include?(method)
+            :interaction if trapped
+          end
+        end
 
         def register_trap(path, response, trigger_methods)
           normalized = normalize_configured_path!(path)

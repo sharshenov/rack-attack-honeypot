@@ -46,8 +46,8 @@ class PhpLureTest < HoneypotTestCase
     responses = Rack::Attack::Honeypot::Responses
     responses::SUPPORTED_RESPONSE_TYPES.each do |name|
       trap = Rack::Attack::Honeypot::Config::Trap.new("/trap", name, nil)
-      get = responses.response_for(trap, { "QUERY_STRING" => "" })
-      post = responses.post_response(trap)
+      get = responses.page_response(trap, { "QUERY_STRING" => "" })
+      post = responses.interaction_response(trap)
       assert_kind_of responses::Response, get, "#{name} get response"
       assert_kind_of responses::Response, post, "#{name} post response"
       assert responses::STATIC_RESPONSES.value?(get), "#{name} get response is not registered"
@@ -284,8 +284,8 @@ class PhpLureTest < HoneypotTestCase
     config.traps.each_value do |trap|
       origin = URI("https://example.test#{trap.path}")
       responses = Rack::Attack::Honeypot::Responses
-      pages = [responses.response_for(trap, {}), responses.post_response(trap)]
-      pages << responses.response_for(trap, { "QUERY_STRING" => "action=lostpassword" }) if trap.response == :wp_login
+      pages = [responses.page_response(trap, {}), responses.interaction_response(trap)]
+      pages << responses.page_response(trap, { "QUERY_STRING" => "action=lostpassword" }) if trap.response == :wp_login
       pages.uniq.each do |page|
         next unless page.headers["content-type"].start_with?("text/html")
 

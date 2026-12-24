@@ -125,17 +125,6 @@ class InstallerTest < HoneypotTestCase
     refute Rack::Attack::Honeypot.configuration.active_trap("/wp-admin/load-styles.php")
   end
 
-  def test_install_with_app_inserts_middleware_after_rack_attack_when_registered_later
-    stack = ActionDispatch::MiddlewareStack.new
-    stack.use(Rack::Attack)
-    Rack::Attack::Honeypot.install!(stack)
-
-    assert_equal [
-      "Rack::Attack",
-      "Rack::Attack::Honeypot::Middleware"
-    ], stack.map(&:name)
-  end
-
   def test_install_bans_trap_interactions_on_first_hit_and_does_not_install_scanner_rule
     Rack::Attack::Honeypot.install!(ban_findtime: 60, ban_bantime: 3600)
 

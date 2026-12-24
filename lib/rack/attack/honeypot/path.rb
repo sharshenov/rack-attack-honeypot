@@ -45,15 +45,12 @@ module Rack
           request.respond_to?(:env) ? request.env : request
         end
 
-        def request_method(request)
-          env = request_env(request)
-          raw = env["REQUEST_METHOD"] || (request.respond_to?(:request_method) ? request.request_method : "")
-          normalize_method(raw)
+        def request_method(env)
+          normalize_method(env["REQUEST_METHOD"])
         end
 
-        def request_path(request, env = request_env(request))
+        def request_path(env)
           raw = env["PATH_INFO"]
-          raw = request.path_info if raw.nil? && request.respond_to?(:path_info)
           return normalize(raw) if raw.nil?
 
           text = raw.to_s
@@ -66,7 +63,7 @@ module Rack
           OVERLONG_PATH
         end
 
-        def request_query(request, env = request_env(request))
+        def request_query(env)
           bounded_query(env["QUERY_STRING"])
         end
 

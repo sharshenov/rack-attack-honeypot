@@ -88,15 +88,16 @@ class PredicatesTest < HoneypotTestCase
     config.add_trap("/custom", response: :generic_admin, trigger_methods: [:get, :head, :post])
 
     %w[GET HEAD].each do |method|
-      view = request(method, "/custom")
-      assert config.page_trap(view)
+      view = request(method, "/custom").env
+      assert config.trap_match(view).page?
       refute config.trap?(view)
-      interaction = request(method, "/custom", env: { "CONTENT_LENGTH" => "1" })
-      refute config.page_trap(interaction)
+      interaction = request(method, "/custom", env: { "CONTENT_LENGTH" => "1" }).env
+      assert config.trap_match(interaction).interaction?
       assert config.trap?(interaction)
     end
-    assert config.trap?(request("POST", "/custom"))
-    refute config.trap?(request("PUT", "/custom"))
+    assert config.trap?(request("POST", "/custom").env)
+    refute config.trap?(request("PUT", "/custom").env)
+    assert_nil config.trap_match(request("PUT", "/custom").env)
   end
 
   def test_stub_paths_are_trap_paths_but_only_for_non_viewing_methods
@@ -122,10 +123,10 @@ class PredicatesTest < HoneypotTestCase
   def test_request_query_is_bounded_before_conversion
     path = Rack::Attack::Honeypot::Path
     oversized = "action=lostpassword&pad=#{'a' * (path::MAX_QUERY_BYTES + 1)}"
-    assert_same path::EMPTY_QUERY, path.request_query(nil, { "QUERY_STRING" => oversized })
+    assert_same path::EMPTY_QUERY, path.request_query({ "QUERY_STRING" => oversized })
     assert_equal false, path.query_has_key?(oversized, "action")
 
-    bounded = path.request_query(nil, { "QUERY_STRING" => "action=x" })
+    bounded = path.request_query({ "QUERY_STRING" => "action=x" })
     assert_equal Encoding::BINARY, bounded.encoding
     assert_equal true, path.query_has_key?(bounded, "action")
   end
@@ -182,7 +183,7 @@ class PredicatesTest < HoneypotTestCase
         "PATH_INFO" => bad_path,
         "rack.input" => StringIO.new("")
       )
-      assert_equal path::OVERLONG_PATH, path.request_path(request)
+      assert_equal path::OVERLONG_PATH, path.request_path(request.env)
       refute Rack::Attack::Honeypot.trap?(request)
       refute trap_page?(request)
 

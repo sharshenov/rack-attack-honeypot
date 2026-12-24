@@ -73,7 +73,9 @@ class HoneypotTestCase < Minitest::Test
   end
 
   def trap_page?(request)
-    !Rack::Attack::Honeypot.configuration.page_trap(request).nil?
+    config = Rack::Attack::Honeypot.configuration
+    match = config.trap_match(request.env)
+    match ? match.page? : false
   end
 
   def request_for(method, path, query: "", env: {})

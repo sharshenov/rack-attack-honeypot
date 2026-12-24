@@ -13,17 +13,14 @@ module Rack
 
         def call(env)
           config = @config || Honeypot.configuration
+          match = config.trap_match(env)
+          return @app.call(env) unless match
 
-          if (trap = config.page_trap(env))
-            return Responses.response_for(trap, env).to_rack(env)
+          if match.page?
+            Responses.page_response(match.trap, env).to_rack(env)
+          else
+            Responses.interaction_response(match.trap).to_rack(env)
           end
-
-          if (trap = config.trap_interaction(env))
-            response = Responses.post_response(trap) || Responses::STATIC_RESPONSES.fetch(:forbidden)
-            return response.to_rack(env)
-          end
-
-          @app.call(env)
         end
       end
     end

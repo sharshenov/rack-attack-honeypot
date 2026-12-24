@@ -9,9 +9,7 @@ namespace :honeypot do
     if result.collisions.empty?
       puts "[rack-attack-honeypot] no collisions (#{result.checked} targets checked)"
     else
-      collisions = result.collisions.map do |collision|
-        "#{collision.kind} #{collision.path} (#{collision.detail})"
-      end.join(", ")
+      collisions = result.collisions.map(&:to_s).join(", ")
       abort "[rack-attack-honeypot] #{result.collisions.length} collision(s): #{collisions}"
     end
   end

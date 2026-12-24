@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Simplified internal trap request classification, response dispatch,
+  middleware registration, and collision reporting without changing behavior.
+
 ## 0.1.0 - 2026-12-24
 
 - Initial release.

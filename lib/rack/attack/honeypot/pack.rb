@@ -7,8 +7,6 @@ module Rack
       # Exact known-scanner paths, including route-plausible exposure probes.
       # Matching is exact only; no regex or extension heuristics run per request.
       module Pack
-        module_function
-
         EXACT_PATHS = Set.new(%w[
           /.env
           /.env.local
@@ -210,10 +208,6 @@ module Rack
           /buildspec.yml
           /appspec.yml
         ].map { |path| Path.normalize(path) }).freeze
-
-        def match(path)
-          path if EXACT_PATHS.include?(path)
-        end
       end
     end
   end
