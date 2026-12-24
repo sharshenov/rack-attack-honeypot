@@ -1,5 +1,7 @@
 # rack-attack-honeypot
 
+[![Gem Version](https://badge.fury.io/rb/rack-attack-honeypot.svg)](https://rubygems.org/gems/rack-attack-honeypot)
+
 A thin Rack::Attack add-on for Rails and Rack applications with three duties:
 
 - serve static PHP-stack trap pages to lure scanners into POST requests
