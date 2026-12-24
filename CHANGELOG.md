@@ -1,17 +1,18 @@
 # Changelog
 
-## 0.1.0 - 2026-12-22
+## 0.1.0 - 2026-12-24
 
 - Initial release.
-- PHP-stack honeypot middleware for GET/HEAD pages, asset stubs, and static
-  responder responses.
-- Rack::Attack predicates for trap interactions and always-on exact known
-  scanner paths, including WordPress REST paths and exposure probes.
+- PHP-stack honeypot middleware for bodyless GET/HEAD trap pages, built-in
+  204 asset stubs, and one fake trap interaction response per ban cycle; later
+  blocked requests from that IP use Rack::Attack's native responder.
+- `install!` wires middleware after Rack::Attack, the trap interaction blocklist
+  rule, and built-in 204 asset stubs from a Rails config initializer or Rack
+  middleware stack.
+- Opt-in exact known-scanner path predicate for app-owned Rack::Attack rules,
+  including WordPress REST paths and exposure probes.
 - Built-in WordPress, phpMyAdmin, Adminer, PHPUnit, Laravel debug, PHP CGI,
   Joomla, Drupal, and Magento trap pages active together.
-- `install!` wires middleware, canonical trap/scanner rules, built-in 204 asset
-  stubs, and the responder chain from a Rails config initializer or Rack
-  middleware stack.
 - Rails rake task and programmatic route/public-file collision checks for
   exact targets, suitable for CI/deploy rather than boot.
 - Noindex headers, meta robots, no-store caching, and nosniff headers on trap
