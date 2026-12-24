@@ -27,3 +27,4 @@ abort "application unavailable" unless client.get("/", options).body == "app"
 abort "page unavailable" unless client.get("/admin.php", options).body.include?("Sign In")
 abort "unexpected interaction response" unless client.post("/admin.php", options).status == 401
 abort "cache not used" unless client.get("/", options).status == 403
+abort "banned trap POST must be forbidden" unless client.post("/admin.php", options).status == 403

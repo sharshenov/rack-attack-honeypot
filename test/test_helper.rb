@@ -44,7 +44,7 @@ class HoneypotTestCase < Minitest::Test
   end
 
   def install_rules
-    Rack::Attack::Honeypot.install!(responder: false, ban_bantime: 3600)
+    Rack::Attack::Honeypot.install!(ban_bantime: 3600)
   end
 
   def stack_with(app, order: [:attack, :honeypot])

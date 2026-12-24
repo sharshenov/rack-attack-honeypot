@@ -150,7 +150,7 @@ class MiddlewareTest < HoneypotTestCase
     refute_includes response[2].join, "evil.example"
   end
 
-  def test_post_and_other_methods_pass_through_without_reading_body
+  def test_post_trap_serves_fake_response_without_reading_body
     input = Object.new
     def input.read(*)
       raise "body must not be read"
@@ -162,7 +162,9 @@ class MiddlewareTest < HoneypotTestCase
     app = lambda { |env| [200, { "content-type" => "text/plain" }, ["app:#{env['REQUEST_METHOD']}"]] }
     middleware = Rack::Attack::Honeypot::Middleware.new(app)
 
-    assert_equal [200, { "content-type" => "text/plain" }, ["app:POST"]], middleware.call(post_env)
+    response = middleware.call(post_env)
+    assert_equal 200, response[0]
+    assert_includes response[2].join, "Invalid username."
 
     options_env = Rack::MockRequest.env_for("/wp-login.php", method: "OPTIONS", input: String.new)
     assert_equal ["app:OPTIONS"], middleware.call(options_env)[2]
@@ -171,12 +173,14 @@ class MiddlewareTest < HoneypotTestCase
     assert_equal ["app:GET"], middleware.call(unknown_env)[2]
   end
 
-  def test_get_with_body_indicator_passes_through
+  def test_get_with_body_indicator_serves_fake_interaction_response
     response = call_direct("/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php", env: { "CONTENT_LENGTH" => "15" })
-    assert_equal ["app:GET:/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php"], response[2]
+    assert_equal 403, response[0]
+    assert_equal "Forbidden\n", response[2].join
 
     transfer = call_direct("/wp-login.php", env: { "HTTP_TRANSFER_ENCODING" => "chunked" })
-    assert_equal ["app:GET:/wp-login.php"], transfer[2]
+    assert_equal 200, transfer[0]
+    assert_includes transfer[2].join, "Invalid username."
   end
 
   def test_middleware_never_reads_request_body
@@ -195,7 +199,9 @@ class MiddlewareTest < HoneypotTestCase
     post_env = Rack::MockRequest.env_for("/wp-login.php", method: "POST", input: String.new)
     post_env["rack.input"] = input
     post_env["CONTENT_LENGTH"] = "1"
-    assert_raises(RuntimeError) { middleware.call(post_env) }
+    status, _headers, body = middleware.call(post_env)
+    assert_equal 200, status
+    assert_includes body.join, "Invalid username."
   end
 
   def test_invalid_encoding_query_string_does_not_break_trap_page
@@ -226,7 +232,9 @@ class MiddlewareTest < HoneypotTestCase
     assert_equal "noindex, nofollow, noarchive", headers["x-robots-tag"]
 
     post_env = Rack::MockRequest.env_for("/wp-content/themes/twentytwenty/style.css", method: "POST", input: String.new)
-    assert_equal ["app"], middleware.call(post_env)[2]
+    status, _headers, body = middleware.call(post_env)
+    assert_equal 403, status
+    assert_equal "Forbidden\n", body.join
   end
 
   def test_middleware_follows_current_configuration_after_reset

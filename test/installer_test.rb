@@ -42,8 +42,8 @@ class InstallerTest < HoneypotTestCase
     stack = ActionDispatch::MiddlewareStack.new
     stack.use(Rack::Attack)
 
-    Rack::Attack::Honeypot.install!(stack, responder: false)
-    Rack::Attack::Honeypot.install!(stack, responder: false)
+    Rack::Attack::Honeypot.install!(stack)
+    Rack::Attack::Honeypot.install!(stack)
 
     assert_equal [
       "Rack::Attack",
@@ -54,14 +54,14 @@ class InstallerTest < HoneypotTestCase
 
   def test_install_without_app_registers_rules_without_inserting_middleware
     original_responder = Rack::Attack.blocklisted_responder
-    Rack::Attack::Honeypot.install!(responder: false)
+    Rack::Attack::Honeypot.install!
 
     assert_equal [Installer::TRAP_RULE_NAME], Rack::Attack.configuration.blocklists.keys
     assert_same original_responder, Rack::Attack.blocklisted_responder
   end
 
   def test_install_registers_builtin_asset_stubs_and_serves_204
-    Rack::Attack::Honeypot.install!(responder: false)
+    Rack::Attack::Honeypot.install!
     config = Rack::Attack::Honeypot.configuration
     assets = Rack::Attack::Honeypot::Builtins::ASSET_STUBS
 
@@ -111,7 +111,7 @@ class InstallerTest < HoneypotTestCase
       config.disable_trap_path("/wp-admin/load-styles.php")
     end
 
-    Rack::Attack::Honeypot.install!(responder: false)
+    Rack::Attack::Honeypot.install!
     config = Rack::Attack::Honeypot.configuration
     asset_stubs = config.traps.values.select(&:stub?)
 
@@ -120,7 +120,7 @@ class InstallerTest < HoneypotTestCase
     assert config.active_trap("/phpmyadmin/js/vendor/jquery/jquery.min.js")
 
     stub_count = config.traps.length
-    Rack::Attack::Honeypot.install!(responder: false)
+    Rack::Attack::Honeypot.install!
     assert_equal stub_count, Rack::Attack::Honeypot.configuration.traps.length
     refute Rack::Attack::Honeypot.configuration.active_trap("/wp-admin/load-styles.php")
   end
@@ -128,7 +128,7 @@ class InstallerTest < HoneypotTestCase
   def test_install_with_app_inserts_middleware_after_rack_attack_when_registered_later
     stack = ActionDispatch::MiddlewareStack.new
     stack.use(Rack::Attack)
-    Rack::Attack::Honeypot.install!(stack, responder: false)
+    Rack::Attack::Honeypot.install!(stack)
 
     assert_equal [
       "Rack::Attack",
@@ -162,23 +162,15 @@ class InstallerTest < HoneypotTestCase
     assert_equal ["Forbidden\n"], page[2]
     assert_empty app_calls
 
+    second_post = call_stack(stack, "POST", "/wp-login.php", trap_ip)
+    assert_equal 403, second_post[0]
+    assert_equal ["Forbidden\n"], second_post[2]
+    assert_empty app_calls
+
     scanner_ip = "203.0.113.72"
     scanner = call_stack(stack, "GET", "/wp-config.php", scanner_ip)
     assert_equal 200, scanner[0]
     assert_equal [["GET", "/wp-config.php"]], app_calls
-  end
-
-  def test_install_does_not_double_chain_manually_chained_responder
-    existing = lambda do |_request|
-      [418, { "content-type" => "text/plain" }, ["existing"]]
-    end
-    manual = Rack::Attack::Honeypot::Responder.chain(existing)
-    assert_same manual, Rack::Attack::Honeypot::Responder.chain(manual)
-    Rack::Attack.blocklisted_responder = manual
-
-    Installer.install!
-
-    assert_same manual, Rack::Attack.blocklisted_responder
   end
 
   def test_install_preserves_existing_responder_and_is_idempotent
@@ -190,19 +182,31 @@ class InstallerTest < HoneypotTestCase
     Rack::Attack.blocklisted_responder = existing
 
     Rack::Attack::Honeypot.install!
-    chained = Rack::Attack.blocklisted_responder
     Rack::Attack::Honeypot.install!
-    assert_same chained, Rack::Attack.blocklisted_responder
+    assert_same existing, Rack::Attack.blocklisted_responder
 
-    app = lambda { |_env| [200, { "content-type" => "text/plain" }, ["app"]] }
+    app_calls = []
+    app = lambda do |env|
+      app_calls << env["PATH_INFO"]
+      [200, { "content-type" => "text/plain" }, ["app"]]
+    end
     stack = stack_with(app)
-    trap = call_stack(stack, "POST", "/wp-login.php", "203.0.113.74")
+    ip = "203.0.113.74"
+
+    trap = call_stack(stack, "POST", "/wp-login.php", ip)
     assert_equal 200, trap[0]
     assert_includes trap[2].join, "Invalid username."
     assert_empty existing_calls
+    assert_empty app_calls
 
-    blocked = call_stack(stack, "GET", "/real-page", "203.0.113.74")
+    blocked = call_stack(stack, "GET", "/real-page", ip)
     assert_equal 418, blocked[0]
     assert_equal ["/real-page"], existing_calls
+    assert_empty app_calls
+
+    banned_trap_post = call_stack(stack, "POST", "/wp-login.php", ip)
+    assert_equal 418, banned_trap_post[0]
+    assert_equal ["/real-page", "/wp-login.php"], existing_calls
+    assert_empty app_calls
   end
 end

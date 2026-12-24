@@ -68,7 +68,7 @@ class RailtieTest < HoneypotTestCase
     assert_nil initializer
   end
 
-  def test_config_initializer_installs_middleware_rules_and_responder_without_route_checks
+  def test_config_initializer_installs_middleware_and_rules_without_route_checks
     boot_test_app!
 
     middleware_names = HoneypotTestRailsApp::Application.middleware.map(&:name)
@@ -79,8 +79,7 @@ class RailtieTest < HoneypotTestCase
     assert_equal [
       Rack::Attack::Honeypot::Installer::TRAP_RULE_NAME
     ], Rack::Attack.configuration.blocklists.keys
-    responder = Rack::Attack.blocklisted_responder
-    assert_kind_of Rack::Attack::Honeypot::Responder::Chain, responder
+    assert_same Rack::Attack::Configuration::DEFAULT_BLOCKLISTED_RESPONDER, Rack::Attack.blocklisted_responder
     assert Rack::Attack::Honeypot.configuration.active_trap("/wp-login.php")
   end
 

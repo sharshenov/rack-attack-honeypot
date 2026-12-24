@@ -24,13 +24,6 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_operator headers.fetch("content-length").to_i, :>, 0
   end
 
-  def test_default_responder_preserves_head_semantics
-    status, headers, body = Rack::Attack::Honeypot::Responder.chain.call(request_for("HEAD", "/normal"))
-    assert_equal 403, status
-    assert_equal "10", headers["content-length"]
-    assert_empty body
-  end
-
   def install_scanner_rule(findtime: 60, bantime: 3600)
     Rack::Attack.blocklist("honeypot known scanner paths") do |request|
       Rack::Attack::Fail2Ban.filter(
@@ -54,15 +47,15 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
   end
 
-  def test_post_trap_bans_ip_on_first_hit_and_blocks_follow_up_requests
+  def test_post_trap_serves_one_fake_response_then_blocks_follow_ups
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.11"
 
     response = call_stack(stack, "POST", "/wp-login.php", ip)
-    assert_equal 403, response[0]
-    assert_equal "Forbidden\n", response[2].join
+    assert_equal 200, response[0]
+    assert_includes response[2].join, "Invalid username."
     assert_empty app.calls
 
     follow_up = call_stack(stack, "GET", "/real-page", ip)
@@ -72,6 +65,11 @@ class RackAttackIntegrationTest < HoneypotTestCase
     get_trap = call_stack(stack, "GET", "/wp-login.php", ip)
     assert_equal 403, get_trap[0]
     assert_equal ["Forbidden\n"], get_trap[2]
+    assert_empty app.calls
+
+    second_post = call_stack(stack, "POST", "/wp-login.php", ip)
+    assert_equal 403, second_post[0]
+    assert_equal ["Forbidden\n"], second_post[2]
     assert_empty app.calls
 
     fresh_ip = "203.0.113.19"
@@ -90,7 +88,8 @@ class RackAttackIntegrationTest < HoneypotTestCase
       ip = "203.0.113.#{100 + index}"
 
       response = call_stack(stack, method, "/wp-login.php", ip)
-      assert_equal 403, response[0], "#{method} should be blocked"
+      assert_equal 200, response[0], "#{method} should get the fake response"
+      assert_includes response[2].join, "Invalid username."
       assert_empty app.calls, "#{method} should not reach the app"
 
       follow_up = call_stack(stack, "GET", "/real-page", ip)
@@ -113,14 +112,15 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_equal 2, app.calls.size
   end
 
-  def test_get_and_head_with_body_indicator_bans_without_middleware_serving_page
+  def test_get_and_head_with_body_indicator_serves_fake_response_and_bans
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.21"
 
     response = call_stack(stack, "GET", "/wp-login.php", ip, { "CONTENT_LENGTH" => "15" })
-    assert_equal 403, response[0]
+    assert_equal 200, response[0]
+    assert_includes response[2].join, "Invalid username."
     assert_empty app.calls
 
     follow_up = call_stack(stack, "HEAD", "/real-page", ip, { "CONTENT_LENGTH" => "0" })
@@ -128,7 +128,8 @@ class RackAttackIntegrationTest < HoneypotTestCase
 
     another_ip = "203.0.113.22"
     transfer = call_stack(stack, "GET", "/wp-login.php", another_ip, { "HTTP_TRANSFER_ENCODING" => "chunked" })
-    assert_equal 403, transfer[0]
+    assert_equal 200, transfer[0]
+    assert_includes transfer[2].join, "Invalid username."
     assert_empty app.calls
   end
 
@@ -157,11 +158,12 @@ class RackAttackIntegrationTest < HoneypotTestCase
 
     response = call_stack(stack, "POST", "/wp-login.php", "198.51.100.7")
     assert_equal 200, response[0]
-    assert_equal [["POST", "/wp-login.php"]], app.calls
+    assert_includes response[2].join, "Invalid username."
+    assert_empty app.calls
 
     follow_up = call_stack(stack, "GET", "/real-page", "198.51.100.7")
     assert_equal 200, follow_up[0]
-    assert_equal 2, app.calls.size
+    assert_equal [["GET", "/real-page"]], app.calls
   end
 
   def test_middleware_order_blocks_banned_ip_trap_pages
@@ -181,24 +183,23 @@ class RackAttackIntegrationTest < HoneypotTestCase
   end
 
   def test_fake_response_only_serves_triggered_trap_interactions
-    get_response = Rack::Attack::Honeypot::Responder.fake_response(request_for("GET", "/wp-login.php"))
-    assert_nil get_response
+    get_response = call_direct("/wp-login.php")
+    assert_equal 200, get_response[0]
+    assert_includes get_response[2].join, 'name="log"'
+    refute_includes get_response[2].join, "Invalid username."
 
-    post_response = Rack::Attack::Honeypot::Responder.fake_response(request_for("POST", "/wp-login.php"))
+    post_response = call_direct("/wp-login.php", method: "POST")
     assert_equal 200, post_response[0]
     assert_includes post_response[2].join, "Invalid username."
   end
 
-  def test_responder_chain_preserves_existing_responder
-    original = Rack::Attack.blocklisted_responder
-    assert_same original, Rack::Attack.blocklisted_responder
-
+  def test_install_preserves_existing_responder
     existing_calls = []
     existing = lambda do |request|
       existing_calls << request.path
       [418, { "content-type" => "text/plain" }, ["existing"]]
     end
-    Rack::Attack.blocklisted_responder = Rack::Attack::Honeypot::Responder.chain(existing)
+    Rack::Attack.blocklisted_responder = existing
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
@@ -217,23 +218,23 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
   end
 
-  def test_responder_chain_falls_back_for_asset_stub_trap_interactions
+  def test_asset_stub_trap_interaction_falls_back_to_forbidden
     Rack::Attack::Honeypot.configure { |config| config.add_asset_stub("/assets/style.css") }
     existing_calls = []
     existing = lambda do |request|
       existing_calls << request.path
       [418, { "content-type" => "text/plain" }, ["existing"]]
     end
-    Rack::Attack.blocklisted_responder = Rack::Attack::Honeypot::Responder.chain(existing)
+    Rack::Attack.blocklisted_responder = existing
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
     ip = "203.0.113.36"
 
     response = call_stack(stack, "POST", "/assets/style.css", ip)
-    assert_equal 418, response[0]
-    assert_equal ["existing"], response[2]
-    assert_equal ["/assets/style.css"], existing_calls
+    assert_equal 403, response[0]
+    assert_equal ["Forbidden\n"], response[2]
+    assert_empty existing_calls
     assert_empty app.calls
   end
 
@@ -250,6 +251,11 @@ class RackAttackIntegrationTest < HoneypotTestCase
 
     follow_up = call_stack(stack, "GET", "/real-page", live_ip)
     assert_equal 403, follow_up[0]
+
+    trap_post = call_stack(stack, "POST", "/wp-login.php", live_ip)
+    assert_equal 403, trap_post[0]
+    assert_equal ["Forbidden\n"], trap_post[2]
+    assert_empty app.calls
   end
 
   def test_known_scanner_path_rule_is_not_installed_by_default
@@ -275,9 +281,63 @@ class RackAttackIntegrationTest < HoneypotTestCase
     stack_two = stack_with(app_two)
     ip = "203.0.113.35"
 
-    assert_equal 403, call_stack(stack_one, "DELETE", "/admin.php", ip)[0]
+    first = call_stack(stack_one, "DELETE", "/admin.php", ip)
+    assert_equal 401, first[0]
+    assert_includes first[2].join, "Sign In"
     assert_equal 403, call_stack(stack_two, "GET", "/real-page", ip)[0]
     assert_empty app_one.calls
     assert_empty app_two.calls
+  end
+
+  def test_next_interaction_after_ban_expiry_serves_one_fake_response_again
+    install_rules
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.37"
+
+    first = call_stack(stack, "POST", "/wp-login.php", ip)
+    assert_equal 200, first[0]
+    assert_includes first[2].join, "Invalid username."
+
+    blocked = call_stack(stack, "POST", "/wp-login.php", ip)
+    assert_equal 403, blocked[0]
+
+    Rack::Attack::Fail2Ban.reset("honeypot:#{ip}", findtime: 60)
+
+    next_cycle = call_stack(stack, "POST", "/wp-login.php", ip)
+    assert_equal 200, next_cycle[0]
+    assert_includes next_cycle[2].join, "Invalid username."
+
+    blocked_again = call_stack(stack, "GET", "/real-page", ip)
+    assert_equal 403, blocked_again[0]
+    assert_empty app.calls
+  end
+
+  def test_banned_trap_post_does_not_read_body_or_reach_app
+    install_rules
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.38"
+
+    input = Object.new
+    def input.read(*)
+      raise "body must not be read"
+    end
+
+    first_env = Rack::MockRequest.env_for("/wp-login.php", method: "POST", input: String.new)
+    first_env["REMOTE_ADDR"] = ip
+    first_env["rack.input"] = input
+    first_env["CONTENT_LENGTH"] = "12"
+    first = stack.call(first_env)
+    assert_equal 200, first[0]
+
+    blocked_env = Rack::MockRequest.env_for("/wp-login.php", method: "POST", input: String.new)
+    blocked_env["REMOTE_ADDR"] = ip
+    blocked_env["rack.input"] = input
+    blocked_env["CONTENT_LENGTH"] = "12"
+    blocked = stack.call(blocked_env)
+    assert_equal 403, blocked[0]
+    assert_equal ["Forbidden\n"], blocked[2]
+    assert_empty app.calls
   end
 end

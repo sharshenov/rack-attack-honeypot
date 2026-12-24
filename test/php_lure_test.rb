@@ -131,8 +131,10 @@ class PhpLureTest < HoneypotTestCase
     with_body = request_for("GET", "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php",
       env: { "CONTENT_LENGTH" => "25" })
     assert Rack::Attack::Honeypot.trap?(with_body)
-    assert_equal ["app:GET:/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php"], call_direct("/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php",
-      env: { "CONTENT_LENGTH" => "25" })[2]
+    response = call_direct("/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php",
+      env: { "CONTENT_LENGTH" => "25" })
+    assert_equal 403, response[0]
+    assert_equal "Forbidden\n", response[2].join
   end
 
   def test_laravel_debug_traps

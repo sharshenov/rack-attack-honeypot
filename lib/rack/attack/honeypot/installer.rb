@@ -1,5 +1,3 @@
-require_relative "responder"
-
 module Rack
   class Attack
     module Honeypot
@@ -11,7 +9,7 @@ module Rack
 
         module_function
 
-        def install!(app = nil, responder: true, ban_findtime: 60, ban_bantime: 86_400)
+        def install!(app = nil, ban_findtime: 60, ban_bantime: 86_400)
           unless ::Rack::Attack::Honeypot.rack_attack_loaded?
             raise ArgumentError, "Rack::Attack must be loaded before installing honeypot protection"
           end
@@ -25,7 +23,6 @@ module Rack
           install_middleware!(app) if app
           ::Rack::Attack::Honeypot.configuration.add_builtin_asset_stubs!
           install_trap_rule(ban_findtime, ban_bantime)
-          install_responder! if responder
           true
         end
 
@@ -61,21 +58,24 @@ module Rack
 
         def install_trap_rule(findtime, bantime)
           ::Rack::Attack.blocklist(TRAP_RULE_NAME) do |request|
-            ::Rack::Attack::Fail2Ban.filter(
-              "honeypot:#{request.ip}",
-              maxretry: 0,
-              findtime: findtime,
-              bantime: bantime
-            ) { ::Rack::Attack::Honeypot.trap?(request) }
+            key = "honeypot:#{request.ip}"
+
+            if ::Rack::Attack::Fail2Ban.banned?(key)
+              true
+            elsif ::Rack::Attack::Honeypot.trap?(request)
+              ::Rack::Attack::Fail2Ban.filter(
+                key,
+                maxretry: 0,
+                findtime: findtime,
+                bantime: bantime
+              ) { true }
+              false
+            else
+              false
+            end
           end
         end
         private_class_method :install_trap_rule
-
-        def install_responder!
-          existing = ::Rack::Attack.blocklisted_responder
-          ::Rack::Attack.blocklisted_responder = ::Rack::Attack::Honeypot::Responder.chain(existing)
-        end
-        private_class_method :install_responder!
 
         def positive_period?(value)
           return false unless value.is_a?(Numeric) && value.real?

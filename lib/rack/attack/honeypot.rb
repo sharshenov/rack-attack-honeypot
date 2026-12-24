@@ -5,7 +5,6 @@ require_relative "honeypot/pack"
 require_relative "honeypot/responses"
 require_relative "honeypot/config"
 require_relative "honeypot/middleware"
-require_relative "honeypot/responder"
 require_relative "honeypot/installer"
 require_relative "honeypot/collision"
 
@@ -42,10 +41,10 @@ module Rack
         end
 
         # Installs canonical honeypot protection: the trap interaction
-        # blocklist rule, built-in asset stubs, and the responder chain. When
-        # an app or middleware stack is passed, inserts Honeypot::Middleware
-        # after Rack::Attack as well. Rails apps call this from a config
-        # initializer after configuring the honeypot.
+        # blocklist rule and built-in asset stubs. When an app or middleware
+        # stack is passed, inserts Honeypot::Middleware after Rack::Attack as
+        # well. Rails apps call this from a config initializer after configuring
+        # the honeypot.
         def install!(app = nil, **options)
           Installer.install!(app, **options)
         end
