@@ -84,6 +84,19 @@ class PatternPackTest < HoneypotTestCase
     assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/.env"))
   end
 
+  def test_disabling_scanner_path_covers_percent_escape_case_variants
+    config = Rack::Attack::Honeypot.configuration
+    config.disable_scanner_path("/index.php/%0a")
+
+    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/index.php/%0a"))
+    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/index.php/%0A"))
+    assert config.disabled_scanner_paths.include?("/index.php/%0a")
+    assert config.disabled_scanner_paths.include?("/index.php/%0A")
+
+    assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/index.php/%0atest"))
+    assert Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/index.php/%0Atest"))
+  end
+
   def test_pack_data_is_frozen
     pack = Rack::Attack::Honeypot::Pack
 
@@ -92,6 +105,10 @@ class PatternPackTest < HoneypotTestCase
     assert pack::EXACT_PATHS.include?("/docker-compose.yml")
     assert pack::EXACT_PATHS.include?("/storage/logs/laravel.log")
     refute pack::EXACT_PATHS.include?("/wp-login.php")
+
+    assert pack::VARIANTS.frozen?
+    assert pack::VARIANTS.values.all?(&:frozen?)
+    assert_equal ["/index.php/%0a", "/index.php/%0A"], pack::VARIANTS.fetch("/index.php/%0a")
   end
 
   def test_pack_contains_no_java_or_asp_extensions

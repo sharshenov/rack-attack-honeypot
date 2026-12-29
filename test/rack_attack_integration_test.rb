@@ -1,19 +1,9 @@
 require_relative "test_helper"
-
-class CapturingApp
-  attr_reader :calls
-
-  def initialize
-    @calls = []
-  end
-
-  def call(env)
-    @calls << [env["REQUEST_METHOD"], env["PATH_INFO"]]
-    [200, { "content-type" => "text/plain" }, ["app"]]
-  end
-end
+require "active_support/testing/time_helpers"
 
 class RackAttackIntegrationTest < HoneypotTestCase
+  include ActiveSupport::Testing::TimeHelpers
+
   def test_head_interaction_has_no_body_and_preserves_representation_length
     Rack::Attack::Honeypot.configure { |config| config.viewing_methods = %w[GET] }
     Rack::Attack::Honeypot.install!
@@ -22,17 +12,6 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_equal 200, status
     assert_empty body
     assert_operator headers.fetch("content-length").to_i, :>, 0
-  end
-
-  def install_scanner_rule(findtime: 60, bantime: 3600)
-    Rack::Attack.blocklist("honeypot known scanner paths") do |request|
-      Rack::Attack::Fail2Ban.filter(
-        "honeypot-scanner:#{request.ip}",
-        maxretry: 0,
-        findtime: findtime,
-        bantime: bantime
-      ) { Rack::Attack::Honeypot.known_scanner_path?(request) }
-    end
   end
 
   def test_get_trap_page_is_served_after_rack_attack_and_before_app
@@ -238,41 +217,6 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app.calls
   end
 
-  def test_scanner_rule_is_opt_in_and_bans_on_first_hit
-    install_rules
-    install_scanner_rule
-    app = CapturingApp.new
-    stack = stack_with(app)
-    live_ip = "203.0.113.33"
-
-    live = call_stack(stack, "GET", "/wp-config.php", live_ip)
-    assert_equal 403, live[0]
-    assert_empty app.calls
-
-    follow_up = call_stack(stack, "GET", "/real-page", live_ip)
-    assert_equal 403, follow_up[0]
-
-    trap_post = call_stack(stack, "POST", "/wp-login.php", live_ip)
-    assert_equal 403, trap_post[0]
-    assert_equal ["Forbidden\n"], trap_post[2]
-    assert_empty app.calls
-  end
-
-  def test_known_scanner_path_rule_is_not_installed_by_default
-    install_rules
-    app = CapturingApp.new
-    stack = stack_with(app)
-
-    response = call_stack(stack, "GET", "/wp-config.php", "203.0.113.34")
-    assert_equal 200, response[0]
-    assert_equal [["GET", "/wp-config.php"]], app.calls
-
-    install_scanner_rule
-    blocked = call_stack(stack, "GET", "/wp-config.php", "203.0.113.135")
-    assert_equal 403, blocked[0]
-    assert_equal [["GET", "/wp-config.php"]], app.calls
-  end
-
   def test_shared_cache_blocks_across_middleware_stack_instances
     install_rules
     app_one = CapturingApp.new
@@ -289,28 +233,196 @@ class RackAttackIntegrationTest < HoneypotTestCase
     assert_empty app_two.calls
   end
 
-  def test_next_interaction_after_ban_expiry_serves_one_fake_response_again
+  def test_builtin_scanner_blocking_is_disabled_by_default
     install_rules
     app = CapturingApp.new
     stack = stack_with(app)
-    ip = "203.0.113.37"
+    ip = "203.0.113.39"
+
+    response = call_stack(stack, "GET", "/wp-config.php", ip)
+    assert_equal 200, response[0]
+    assert_equal [["GET", "/wp-config.php"]], app.calls
+
+    follow_up = call_stack(stack, "GET", "/real-page", ip)
+    assert_equal 200, follow_up[0]
+    assert_equal 2, app.calls.size
+  end
+
+  def test_builtin_scanner_blocking_bans_first_match_and_shares_ban_with_traps
+    Rack::Attack::Honeypot.install!(block_known_scanner_paths: true, ban_bantime: 3600)
+    app = CapturingApp.new
+    stack = stack_with(app)
+    scanner_ip = "203.0.113.40"
+
+    scanner = call_stack(stack, "GET", "/wp-config.php", scanner_ip)
+    assert_equal 403, scanner[0]
+    assert_equal ["Forbidden\n"], scanner[2]
+    assert Rack::Attack::Fail2Ban.banned?("honeypot:#{scanner_ip}")
+    assert_empty app.calls
+
+    follow_up = call_stack(stack, "GET", "/real-page", scanner_ip)
+    assert_equal 403, follow_up[0]
+    assert_empty app.calls
+
+    trap_after_scanner = call_stack(stack, "POST", "/wp-login.php", scanner_ip)
+    assert_equal 403, trap_after_scanner[0]
+    assert_equal ["Forbidden\n"], trap_after_scanner[2]
+    assert_empty app.calls
+
+    trap_ip = "203.0.113.41"
+    trap = call_stack(stack, "POST", "/wp-login.php", trap_ip)
+    assert_equal 200, trap[0]
+    assert_includes trap[2].join, "Invalid username."
+    assert Rack::Attack::Fail2Ban.banned?("honeypot:#{trap_ip}")
+    assert_empty app.calls
+
+    scanner_after_trap = call_stack(stack, "GET", "/wp-config.php", trap_ip)
+    assert_equal 403, scanner_after_trap[0]
+    assert_equal ["Forbidden\n"], scanner_after_trap[2]
+    assert_empty app.calls
+  end
+
+  def test_builtin_scanner_blocking_blocks_post_scanner_probes
+    Rack::Attack::Honeypot.install!(block_known_scanner_paths: true, ban_bantime: 3600)
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.42"
+
+    response = call_stack(stack, "POST", "/wp-config.php", ip)
+    assert_equal 403, response[0]
+    assert_equal ["Forbidden\n"], response[2]
+    assert_empty app.calls
+
+    follow_up = call_stack(stack, "GET", "/wp-login.php", ip)
+    assert_equal 403, follow_up[0]
+    assert_equal ["Forbidden\n"], follow_up[2]
+    assert_empty app.calls
+  end
+
+  def test_safelisted_ip_bypasses_builtin_scanner_ban
+    trusted_ip = "198.51.100.8"
+    Rack::Attack.safelist("trusted") { |request| request.ip == trusted_ip }
+    Rack::Attack::Honeypot.install!(block_known_scanner_paths: true, ban_bantime: 3600)
+    app = CapturingApp.new
+    stack = stack_with(app)
+
+    scanner = call_stack(stack, "GET", "/wp-config.php", trusted_ip)
+    assert_equal 200, scanner[0]
+    assert_equal [["GET", "/wp-config.php"]], app.calls
+
+    follow_up = call_stack(stack, "GET", "/real-page", trusted_ip)
+    assert_equal 200, follow_up[0]
+    assert_equal 2, app.calls.size
+
+    trap = call_stack(stack, "POST", "/wp-login.php", trusted_ip)
+    assert_equal 200, trap[0]
+    assert_includes trap[2].join, "Invalid username."
+
+    after_trap = call_stack(stack, "GET", "/real-page", trusted_ip)
+    assert_equal 200, after_trap[0]
+    assert_equal 3, app.calls.size
+  end
+
+  def test_ban_expiry_allows_new_fake_response_and_ban_cycle
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0)
+    Rack::Attack::Honeypot.install!(ban_bantime: 3600)
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.43"
 
     first = call_stack(stack, "POST", "/wp-login.php", ip)
     assert_equal 200, first[0]
     assert_includes first[2].join, "Invalid username."
+    assert_equal 403, call_stack(stack, "GET", "/real-page", ip)[0]
 
-    blocked = call_stack(stack, "POST", "/wp-login.php", ip)
-    assert_equal 403, blocked[0]
+    travel 3599
+    assert_equal 403, call_stack(stack, "GET", "/real-page", ip)[0]
 
-    Rack::Attack::Fail2Ban.reset("honeypot:#{ip}", findtime: 60)
-
+    travel 2
     next_cycle = call_stack(stack, "POST", "/wp-login.php", ip)
     assert_equal 200, next_cycle[0]
     assert_includes next_cycle[2].join, "Invalid username."
-
-    blocked_again = call_stack(stack, "GET", "/real-page", ip)
-    assert_equal 403, blocked_again[0]
+    assert_equal 403, call_stack(stack, "GET", "/real-page", ip)[0]
     assert_empty app.calls
+  end
+
+  def test_scanner_ban_expires_after_configured_bantime
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0)
+    Rack::Attack::Honeypot.install!(block_known_scanner_paths: true, ban_bantime: 3600)
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.67"
+
+    scanner = call_stack(stack, "GET", "/wp-config.php", ip)
+    assert_equal 403, scanner[0]
+
+    travel 3599
+    assert_equal 403, call_stack(stack, "GET", "/real-page", ip)[0]
+
+    travel 2
+    after_expiry = call_stack(stack, "GET", "/real-page", ip)
+    assert_equal 200, after_expiry[0]
+    assert_equal [["GET", "/real-page"]], app.calls
+  end
+
+  def test_disabled_percent_escape_scanner_path_variants_do_not_ban_through_rack_attack
+    Rack::Attack::Honeypot.configure { |config| config.disable_scanner_path("/index.php/%0a") }
+    Rack::Attack::Honeypot.install!(block_known_scanner_paths: true, ban_bantime: 3600)
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.63"
+
+    lower = call_stack(stack, "GET", "/index.php/%0a", ip)
+    assert_equal 200, lower[0]
+    follow_up = call_stack(stack, "GET", "/real-page", ip)
+    assert_equal 200, follow_up[0]
+
+    upper_ip = "203.0.113.64"
+    upper = call_stack(stack, "GET", "/index.php/%0A", upper_ip)
+    assert_equal 200, upper[0]
+    assert_equal [
+      ["GET", "/index.php/%0A"],
+      ["GET", "/real-page"],
+      ["GET", "/index.php/%0A"]
+    ], app.calls
+    refute Rack::Attack::Fail2Ban.banned?("honeypot:#{ip}")
+    refute Rack::Attack::Fail2Ban.banned?("honeypot:#{upper_ip}")
+  end
+
+  def test_default_install_does_not_run_scanner_lookup
+    install_rules
+    app = CapturingApp.new
+    stack = stack_with(app)
+    config = Rack::Attack::Honeypot.configuration
+    config.define_singleton_method(:scanner_path?) do |_path|
+      raise "unexpected scanner lookup"
+    end
+
+    assert_equal 200, call_stack(stack, "GET", "/real-page", "203.0.113.68")[0]
+    assert_equal 200, call_stack(stack, "GET", "/wp-config.php", "203.0.113.68")[0]
+    trap = call_stack(stack, "POST", "/wp-login.php", "203.0.113.69")
+    assert_equal 200, trap[0]
+    assert_includes trap[2].join, "Invalid username."
+
+    assert_equal [
+      ["GET", "/real-page"],
+      ["GET", "/wp-config.php"]
+    ], app.calls
+  end
+
+  def test_reinstalling_replaces_scanner_blocking_mode
+    install_rules
+    app = CapturingApp.new
+    stack = stack_with(app)
+    ip = "203.0.113.44"
+
+    assert_equal 200, call_stack(stack, "GET", "/wp-config.php", ip)[0]
+    assert_equal 1, app.calls.size
+
+    Rack::Attack::Honeypot.install!(block_known_scanner_paths: true, ban_bantime: 3600)
+    blocked = call_stack(stack, "GET", "/wp-config.php", "203.0.113.45")
+    assert_equal 403, blocked[0]
+    assert_equal 1, Rack::Attack.configuration.blocklists.size
   end
 
   def test_banned_trap_post_does_not_read_body_or_reach_app

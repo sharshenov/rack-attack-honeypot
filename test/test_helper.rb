@@ -29,6 +29,19 @@ class StringLogger
   end
 end
 
+class CapturingApp
+  attr_reader :calls
+
+  def initialize
+    @calls = []
+  end
+
+  def call(env)
+    @calls << [env["REQUEST_METHOD"], env["PATH_INFO"]]
+    [200, { "content-type" => "text/plain" }, ["app"]]
+  end
+end
+
 class HoneypotTestCase < Minitest::Test
   def setup
     Rack::Attack.enabled = true

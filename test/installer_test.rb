@@ -1,4 +1,5 @@
 require_relative "test_helper"
+require "delegate"
 
 class InstallerTest < HoneypotTestCase
   Installer = Rack::Attack::Honeypot::Installer
@@ -9,6 +10,10 @@ class InstallerTest < HoneypotTestCase
     before_names = stack.map(&:name)
     assert_empty Rack::Attack.configuration.blocklists
 
+    assert_raises(ArgumentError) { Rack::Attack::Honeypot.install!(stack, block_known_scanner_paths: "true") }
+    assert_raises(ArgumentError) do
+      Rack::Attack::Honeypot.install!(stack, block_known_scanner_paths: SimpleDelegator.new(false))
+    end
     assert_raises(ArgumentError) { Rack::Attack::Honeypot.install!(stack, ban_findtime: "60") }
     assert_raises(ArgumentError) { Rack::Attack::Honeypot.install!(stack, ban_bantime: 0) }
     assert_raises(ArgumentError) { Rack::Attack::Honeypot.install!(stack, ban_findtime: Float::INFINITY) }
@@ -125,7 +130,7 @@ class InstallerTest < HoneypotTestCase
     refute Rack::Attack::Honeypot.configuration.active_trap("/wp-admin/load-styles.php")
   end
 
-  def test_install_bans_trap_interactions_on_first_hit_and_does_not_install_scanner_rule
+  def test_install_bans_trap_interactions_on_first_hit_and_leaves_scanner_paths_enabled
     Rack::Attack::Honeypot.install!(ban_findtime: 60, ban_bantime: 3600)
 
     app_calls = []

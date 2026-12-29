@@ -28,3 +28,8 @@ abort "page unavailable" unless client.get("/admin.php", options).body.include?(
 abort "unexpected interaction response" unless client.post("/admin.php", options).status == 401
 abort "cache not used" unless client.get("/", options).status == 403
 abort "banned trap POST must be forbidden" unless client.post("/admin.php", options).status == 403
+
+Rack::Attack::Honeypot.install!(block_known_scanner_paths: true)
+scanner_options = { "REMOTE_ADDR" => "192.0.2.2" }
+abort "scanner probe not blocked" unless client.get("/wp-config.php", scanner_options).status == 403
+abort "scanner ban not shared" unless client.get("/", scanner_options).status == 403

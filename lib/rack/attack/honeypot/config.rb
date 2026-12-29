@@ -16,11 +16,11 @@ module Rack
 
         TrapMatch = Data.define(:trap, :action) do
           def page?
-            action == :page
+            action == :trap_page
           end
 
           def interaction?
-            action == :interaction
+            action == :trap_interaction
           end
         end
 
@@ -113,7 +113,8 @@ module Rack
         end
 
         def disable_scanner_path(path)
-          @disabled_scanner_paths.add(normalize_configured_path!(path))
+          normalized = normalize_configured_path!(path)
+          @disabled_scanner_paths.merge(Pack::VARIANTS.fetch(normalized, [normalized]))
           self
         end
 
@@ -129,29 +130,40 @@ module Rack
           TrapMatch.new(trap, action) if action
         end
 
+        # Full classification contract; the predicates below are intentional fast
+        # paths whose behavior is kept aligned in predicates_test.rb.
+        def classify(env, include_scanners: true)
+          path = Path.request_path(env)
+          trap = active_trap_normalized(path)
+          return trap_action(trap, env) if trap
+
+          :scanner if include_scanners && scanner_path?(path)
+        end
+
         def trap?(env)
-          match = trap_match(env)
-          match ? match.interaction? : false
+          classify(env, include_scanners: false) == :trap_interaction
         end
 
         def known_scanner_path?(env)
           path = Path.request_path(env)
-          return false if @disabled_scanner_paths.include?(path)
-          return false if active_trap_normalized(path)
-
-          Pack::EXACT_PATHS.include?(path)
+          !active_trap_normalized(path) && scanner_path?(path)
         end
 
         private
 
+        def scanner_path?(path)
+          !@disabled_scanner_paths.include?(path) &&
+            Pack::EXACT_PATHS.include?(path)
+        end
+
         def trap_action(trap, env)
           method = Path.request_method(env)
           if @viewing_methods.include?(method)
-            Path.body_indicator?(env) ? :interaction : :page
+            Path.body_indicator?(env) ? :trap_interaction : :trap_page
           else
             triggers = trap.trigger_methods
             trapped = triggers ? triggers.include?(method) : !@safe_methods.include?(method)
-            :interaction if trapped
+            :trap_interaction if trapped
           end
         end
 

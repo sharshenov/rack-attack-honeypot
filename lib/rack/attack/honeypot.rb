@@ -26,6 +26,10 @@ module Rack
           @configuration = Config.new
         end
 
+        def classify(request)
+          configuration.classify(Path.request_env(request))
+        end
+
         def trap?(request)
           configuration.trap?(Path.request_env(request))
         end
@@ -40,11 +44,11 @@ module Rack
             ::Rack::Attack.respond_to?(:blocklist)
         end
 
-        # Installs canonical honeypot protection: the trap interaction
-        # blocklist rule and built-in asset stubs. When an app or middleware
-        # stack is passed, inserts Honeypot::Middleware after Rack::Attack as
-        # well. Rails apps call this from a config initializer after configuring
-        # the honeypot.
+        # Installs canonical honeypot protection: the shared trap and optional
+        # scanner blocklist rule and built-in asset stubs. When an app or
+        # middleware stack is passed, inserts Honeypot::Middleware after
+        # Rack::Attack as well. Rails apps call this from a config initializer
+        # after configuring the honeypot.
         def install!(app = nil, **options)
           Installer.install!(app, **options)
         end

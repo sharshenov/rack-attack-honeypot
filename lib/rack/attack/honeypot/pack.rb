@@ -7,7 +7,7 @@ module Rack
       # Exact known-scanner paths, including route-plausible exposure probes.
       # Matching is exact only; no regex or extension heuristics run per request.
       module Pack
-        EXACT_PATHS = Set.new(%w[
+        BASE_PATHS = %w[
           /.env
           /.env.local
           /.env.production
@@ -155,10 +155,6 @@ module Rack
           /cgi-bin/php.cgi
           /cgi-bin/php-fcgi
           /cgi-bin/php5.cgi
-          /index.php/%0a
-          /index.php/%0atest
-          /index.php/%0A
-          /index.php/%0Atest
           /elFinder/php/connector.minimal.php
           /editor/elfinder/php/connector.php
           /__debugging_center_utils___.php
@@ -207,7 +203,18 @@ module Rack
           /Procfile
           /buildspec.yml
           /appspec.yml
-        ].map { |path| Path.normalize(path) }).freeze
+        ].map { |path| Path.normalize(path) }.freeze
+
+        VARIANTS = [
+          %w[/index.php/%0a /index.php/%0A],
+          %w[/index.php/%0atest /index.php/%0Atest]
+        ].each_with_object({}) do |group, variants|
+          normalized = group.map { |path| Path.normalize(path) }.freeze
+          normalized.each { |path| variants[path] = normalized }
+        end.freeze
+        private_constant :BASE_PATHS
+
+        EXACT_PATHS = Set.new(BASE_PATHS + VARIANTS.keys).freeze
       end
     end
   end

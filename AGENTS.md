@@ -54,12 +54,14 @@ enough to audit in one sitting.
 
 Keep integration to one canonical path: Rails apps call
 `Rack::Attack::Honeypot.install!` from `config/initializers/honeypot.rb` after
-configuring, and `install!` wires middleware after Rack::Attack, the trap
-interaction blocklist rule, and built-in 204 asset stubs. The trap rule records
-a fresh interaction's ban but passes that one request to middleware for its fake
-response; cached bans block with Rack::Attack's native responder. The scanner rule
-is opt-in for application-owned Rack::Attack rules and is not installed by
-`install!`. The Railtie only supplies the collision rake task. Do not add
+configuring, and `install!` wires middleware after Rack::Attack, one shared
+Fail2Ban blocklist rule, and built-in 204 asset stubs. The rule records a fresh
+trap interaction's ban but passes that one request to middleware for its fake
+response; scanner matches and cached bans block with Rack::Attack's native
+responder. Scanner blocking is opt-in via `block_known_scanner_paths: true` and
+shares the `honeypot:#{request.ip}` ban state with trap interactions. Public
+classification (`Honeypot.classify`) stays pure and cache-free for application
+observability. The Railtie only supplies the collision rake task. Do not add
 automatic install hooks, parallel install APIs, responder chaining, or duplicate
 rule definitions in documentation and tests. Route collision checks stay
 CI/deploy only and expose one gem rake task, `honeypot:check_collisions`.

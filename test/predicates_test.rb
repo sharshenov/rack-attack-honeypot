@@ -270,6 +270,75 @@ class PredicatesTest < HoneypotTestCase
     assert_equal "/admin.php", path.request_path(env)
   end
 
+  def test_classify_distinguishes_pages_interactions_and_scanners
+    assert_nil Rack::Attack::Honeypot.classify(request("GET", "/real-page"))
+    assert_equal :trap_page, Rack::Attack::Honeypot.classify(request("GET"))
+    assert_equal :trap_interaction, Rack::Attack::Honeypot.classify(request("POST"))
+    assert_equal :trap_interaction, Rack::Attack::Honeypot.classify(request("GET", env: { "CONTENT_LENGTH" => "1" }))
+    assert_equal :scanner, Rack::Attack::Honeypot.classify(request("GET", "/wp-config.php"))
+    assert_nil Rack::Attack::Honeypot.classify(request("OPTIONS"))
+  end
+
+  def test_classify_reports_registered_builtin_asset_stubs_as_trap_pages
+    stub_path = "/wp-admin/load-styles.php"
+    assert_nil Rack::Attack::Honeypot.classify(request("GET", stub_path))
+
+    Rack::Attack::Honeypot.configuration.add_builtin_asset_stubs!
+
+    assert_equal :trap_page, Rack::Attack::Honeypot.classify(request("GET", stub_path))
+  end
+
+  def test_specialized_predicates_match_classifier_across_trap_and_scanner_inputs
+    config = Rack::Attack::Honeypot.configure do |current|
+      current.add_builtin_asset_stubs!
+      current.disable_scanner_path("/wp-config.php")
+      current.disable_trap_path("/admin.php")
+    end
+    paths = (
+      config.traps.keys +
+      Rack::Attack::Honeypot::Pack::EXACT_PATHS.to_a +
+      ["/real-page"]
+    ).uniq
+    variants = [
+      ["GET", {}],
+      ["HEAD", {}],
+      ["GET", { "CONTENT_LENGTH" => "1" }],
+      ["POST", {}],
+      ["OPTIONS", {}]
+    ]
+
+    paths.each do |path|
+      variants.each do |method, env|
+        request = request_for(method, path, env: env)
+        match = Rack::Attack::Honeypot.classify(request)
+        label = "#{method} #{path}"
+
+        assert_equal match == :trap_interaction, Rack::Attack::Honeypot.trap?(request), "#{label} trap?"
+        assert_equal match == :scanner, Rack::Attack::Honeypot.known_scanner_path?(request), "#{label} scanner?"
+
+        trap_match = config.trap_match(request.env)
+        trap_outcome = trap_match && (trap_match.page? ? :trap_page : :trap_interaction)
+        expected_trap_outcome = match == :scanner ? nil : match
+        if expected_trap_outcome.nil?
+          assert_nil trap_outcome, "#{label} trap_match"
+        else
+          assert_equal expected_trap_outcome, trap_outcome, "#{label} trap_match"
+        end
+      end
+    end
+  end
+
+  def test_classify_prefers_active_trap_paths_over_scanner_paths
+    Rack::Attack::Honeypot.configure do |config|
+      config.add_trap("/.env", response: :generic_admin)
+    end
+
+    assert_equal :trap_page, Rack::Attack::Honeypot.classify(request("GET", "/.env"))
+    assert_equal :trap_interaction, Rack::Attack::Honeypot.classify(request("POST", "/.env"))
+    assert_nil Rack::Attack::Honeypot.classify(request("OPTIONS", "/.env"))
+    refute Rack::Attack::Honeypot.known_scanner_path?(request("GET", "/.env"))
+  end
+
   def test_predicates_return_strict_booleans
     assert_equal true, trap_page?(request("GET"))
     assert_equal false, Rack::Attack::Honeypot.trap?(request("GET"))
